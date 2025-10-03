@@ -1,0 +1,334 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Fantasy Switcher</title>
+  <style>
+    /* Base Information */
+    :root { --border:#e6e6e6; --muted:#666; --chip:#f3f4f6; --on-color: #ffe58f;}
+    body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
+    .wrap { display:flex; flex-direction:column; height:100vh; width:100%; background:#fff; }
+    /* .toggle input[type="checkbox"] { width:18px; height:18px; } */
+
+    /*========================================================================================*/
+    /* Top Area */
+    /*========================================================================================*/
+    .topbar { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; }
+    .topbar .title { font-weight:700; font-size:14px; }
+    .icon-btn { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; border:none; background:transparent; border-radius:8px; cursor:pointer; color:#222; }
+    .icon-btn:hover { background:#f2f2f2; }
+    button { cursor:pointer; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:#fff; }
+    button:active { transform: translateY(1px); }
+    
+      /* Modal Popup (bottom of HTML) */
+    .modal.hidden { display:none; }
+    .modal { position:fixed; inset:0; z-index:1000; }
+    .modal-backdrop { position:absolute; inset:0; background:rgba(0,0,0,.25); backdrop-filter:saturate(140%) blur(2px); }
+    .modal-body { padding:16px; color:#444; }
+
+    /*========================================================================================*/
+    /* Connect to ESPN Area */
+    /*========================================================================================*/
+    .toprow { display:grid; grid-template-columns: 1fr; gap:10px; padding:10px 12px; }
+    .select { position: relative; user-select: none; }
+    .select-toggle {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #fff;
+      padding: 10px 12px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .select-toggle img { width: 22px; height: 22px; object-fit: contain; }
+    .select-menu {
+      position: absolute; top: calc(100% + 6px); left: 0; right: 0;
+      border: 1px solid var(--border); border-radius:10px; background:#fff;
+      box-shadow: 0 8px 24px rgba(0,0,0,.08); max-height: 280px; overflow:auto;
+      z-index: 2; display: none;
+    }
+    .select.open .select-menu { display:block; }
+    .option { display:flex; align-items:center; gap:10px; padding:8px 10px; cursor:pointer; }
+    .option:hover { background:#f7f7f7; }
+    .option img { width:24px; height:24px; object-fit: contain; }
+    .muted { color: var(--muted); font-size:12px; }
+
+    .name-row { display:flex; align-items:center; gap:.5rem; }
+    .team-logo { width:24px; height:24px; border-radius:4px; object-fit:contain; }
+
+    /*========================================================================================*/
+    /* Matchup Area */
+    /*========================================================================================*/
+    .matchup { margin: 6px 12px 10px; border:1px solid var(--border); border-radius:12px; }
+    .matchup-header {
+      padding: 6px 10px; font-size: 12px; background:#fafafa; border-bottom:1px solid var(--border);
+      display:flex; align-items:center; justify-content:space-between; color:var(--muted);
+    }
+    .links { display:flex; gap:6px; }
+    .links a { border:1px solid var(--border); border-radius:8px; padding:4px 6px; font-size:12px; text-decoration:none; color:inherit; }
+    .side { padding: 8px 10px; }
+    .score { font-size: 20px; font-weight:700; }
+    .proj { font-size: 11px; color: var(--muted); background: var(--chip); padding: 2px 6px; border-radius: 999px; }
+    .vs   { display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:12px; }
+
+    /*========================================================================================*/
+    /* Team Area */
+    /*========================================================================================*/
+    .section { padding: 6px 12px 10px; }
+    .sec-title { font-size: 13px; font-weight:600; margin: 6px 0; }
+    .player { display:grid; grid-template-columns: 28px 1fr auto; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid #f6f6f6; } /* utilized in JS */
+    .player:last-child { border-bottom:0; } /* utilized in JS */
+    .avatar { width:28px; height:28px; border-radius:50%; background:#f2f2f2; object-fit:cover; } /* utilized in JS */
+    .p-main { display:flex; flex-direction:column; }
+    .p-top  { display:flex; gap:6px; align-items:center; }
+    .chip   { font-size: 11px; color:#333; background:#f0f0f0; border-radius:6px; padding: 0 6px; }
+    .dim    { opacity:.6; }
+    .score-played { color:#000; font-style:normal; }
+    .score-notplayed { color:#888; font-style:italic; }
+    .p-sub { color: var(--muted); font-size: 12px; }
+    /* Total row */
+    .total-row { display:flex; justify-content:space-between; margin-top:6px; padding-top:6px; border-top:1px solid var(--border); font-weight:700; }
+    /* On Field Indicator */
+    .player.on {
+      box-shadow: 2px 0 0 0 var(--on-color), -6px 0 0 0 var(--on-color);
+      border-radius: 0;
+      margin-right: -6px;
+      padding-right: 6px;
+    }
+    /* RedZone Indicator (has presidence over On Field Indicator)*/
+    .player.rz {
+      box-shadow: 2px 0 0 0 #f5c2c7, -6px 0 0 0 #f5c2c7; 
+      border-radius: 0;
+      margin-right: -6px;
+      padding-right: 6px;
+    }
+
+    /*========================================================================================*/
+    /* YouTubeTV Area for Active Players */
+    /*========================================================================================*/
+    .player.live { cursor: pointer; }
+
+    /*========================================================================================*/
+    /* Status Area */
+    /*========================================================================================*/
+    .msg { padding: 6px 12px; font-size:12px; min-height:18px; }
+
+    /*========================================================================================*/
+    /* Settings Area */
+    /*========================================================================================*/
+    .modal-panel {
+      position:absolute; right:12px; top:56px;
+      width:min(520px, calc(100% - 24px));
+      background:#fff;
+      border-radius:14px;
+      border:1px solid rgba(0,0,0,.06);
+      box-shadow:0 10px 30px rgba(0,0,0,.18);
+      overflow:hidden;
+      backdrop-filter:saturate(140%) blur(4px);
+    }
+
+    .modal-hdr {
+      display:flex; align-items:center; justify-content:space-between;
+      padding:12px 14px;
+      background:linear-gradient(180deg,#fff,#fafafa);
+      border-bottom:1px solid #eee;
+      font-weight:700;
+      letter-spacing:.2px;
+    }
+
+    .setting-card {
+      display: grid;
+      grid-template-columns: 28px 1fr auto;
+      gap: 12px;
+      align-items: center;
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: #fff;
+      box-shadow: 0 2px 0 #f7f7f7 inset;
+    }
+
+    .setting-icon {
+      width: 28px; height: 28px; display: grid; place-items: center;
+      border-radius: 8px; background: #f5f7ff; color: #2b5cff; font-weight: 700;
+      box-shadow: inset 0 0 0 1px rgba(43,92,255,.12);
+      font-size: 14px;
+    }
+
+    .setting-text .title {
+      font-weight: 650; font-size: 12px; color: #111; margin-bottom: 6px;
+    }
+    .setting-text .desc {
+      font-size: 10px; color: #666; line-height: 1.35;
+    }
+    .setting-text .desc b { color:#111; }
+
+    .modal-body .fine-print{margin-top: 12px; color: #777; font-size: 9.5px;}
+
+    /* Pretty switch */
+    /* Switch (used by current markup) */
+    .switch {
+      font-size: 15px;
+      position: relative;
+      display: inline-block;
+      width: 2.8em;
+      height: 1.5em;
+    }
+    .switch input {
+      /* keep in DOM for accessibility/JS, but visually hidden */
+      opacity: 0; width: 0; height: 0;
+    }
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background: #9fccfa;
+      border-radius: 50px;
+      transition: all .4s cubic-bezier(.175,.885,.32,1.275);
+      box-shadow: inset 0 2px 6px rgba(0,0,0,.08);
+    }
+    .slider::before {
+      content: "";
+      position: absolute;
+      height: 1.5em; width: 1.5em;
+      left: 0; top: 0;
+      background: #fff;
+      border-radius: 50%;
+      box-shadow: 0 6px 12px rgba(0,0,0,.25);
+      transition: all .4s cubic-bezier(.175,.885,.32,1.275);
+    }
+    .switch input:checked + .slider { background: #0974f1;}
+    .switch input:focus + .slider { box-shadow: 0 0 0 3px rgba(9,116,241,.2);}
+    .switch input:checked + .slider::before { transform: translateX(1.3em);}
+
+    @media (prefers-reduced-motion: reduce) {
+      .slider, .slider::before { transition: none; }
+    }
+
+    #configModal {z-index: 2000;}
+    #dynModal {z-index: 2100;}
+
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- Top Row -->
+    <div class="topbar">
+      <div class="title">Fantasy Switcher</div>
+      <button id="btnSettings" class="icon-btn" aria-label="Open settings" title="Settings">
+        <img src="https://marketplace.canva.com/kkFtU/MAEgSdkkFtU/1/tl/canva-gear-outline-icon-MAEgSdkkFtU.png"
+             alt="Settings" width="15" height="15" style="object-fit:contain;" />
+      </button>
+    </div>
+    <!-- Team Selection -->
+    <div class="toprow">
+      <button id="btnConnect" type="button">Connect to ESPN</button>
+      <div class="select" id="teamSelect" style="display:none;">
+        <div class="select-toggle" id="teamToggle">
+          <img id="teamLogo" alt="" src="" style="display:none;">
+          <span id="teamLabel" class="muted">Choose Team</span>
+        </div>
+        <div class="select-menu" id="teamMenu"></div>
+      </div>
+    </div>
+    <!-- Matchup -->
+    <div class="matchup" id="matchupCard" style="display:none;">
+      <div class="matchup-header">
+        <span id="matchupTitle">Matchup</span>
+        <div class="links">
+          <a id="linkLeague" target="_blank" rel="noreferrer">League</a>
+          <a id="linkTeam"   target="_blank" rel="noreferrer">Team</a>
+        </div>
+      </div>
+      <div class="vs">
+        <div class="side">
+          <div class="name-row">
+            <img id="meLogo" class="team-logo" alt="" />
+            <div class="team-name" id="meName"></div>
+          </div>
+          <div class="abbr" id="meAbbrev"></div>
+          <div class="score" id="meScore">0.0</div>
+          <div class="proj"  id="meProj"  style="display:none"></div>
+        </div>
+        <div class="mid">vs</div>
+        <div class="side">
+          <div class="name-row">
+            <img id="oppLogo" class="team-logo" alt="" />
+            <div class="team-name" id="oppName"></div>
+          </div>
+          <div class="abbr" id="oppAbbrev"></div>
+          <div class="score" id="oppScore">0.0</div>
+          <div class="proj"  id="oppProj"  style="display:none"></div>
+        </div>
+      </div>
+    </div>
+    <!-- Starter Area -->
+    <div class="section">
+      <div class="sec-title">Starters</div>
+      <div id="starters"></div>
+      <div id="startersTotal" class="total-row" style="display:none;">
+        <span>Total</span>
+        <span id="startersTotalValue">0.0</span>
+      </div>
+    </div>
+    <!-- Bench Area -->
+    <div class="section">
+      <div class="sec-title dim">Bench</div>
+      <div id="bench" class="dim"></div>
+    </div>
+    <!-- Status Area -->
+    <div class="msg" id="msg"></div>
+  </div>
+<!--========================================================================================-->
+<!-- Settings Modal -->
+  <div id="configModal" class="modal hidden" aria-hidden="true">
+    <div class="modal-backdrop" id="configBackdrop"></div>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="configTitle">
+      <div class="modal-hdr">
+        <div id="configTitle">Settings</div>
+        <button id="btnCloseConfig" class="icon-btn" aria-label="Close">
+          <span aria-hidden="true">✕</span>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="setting-card">
+          <div class="setting-icon large">⚡</div>
+          <div class="setting-text">
+            <div class="title">Dynamically Switch Broadcast</div>
+            <div class="desc">When On: auto-switches to the best broadcast every refresh.</div>
+          </div>
+          <label class="switch" aria-label="Toggle Dynamic Switching">
+            <input type="checkbox" id="toggleDynamic" />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="fine-print">
+          Tip: clicking a live player will switch immediately and turn this off.
+        </div>
+      </div> <!-- /modal-body -->
+    </div> <!-- /modal-panel -->
+  </div>
+<!--========================================================================================-->
+<!-- Dynamic Switch Countdown Modal -->
+<div id="dynModal" class="modal hidden" aria-hidden="true">
+  <div class="modal-backdrop" id="dynBackdrop"></div>
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="dynTitle">
+    <div class="modal-hdr">
+      <div id="dynTitle">Switching Broadcast…</div>
+      <button id="btnCloseDyn" class="icon-btn" aria-label="Close"><span aria-hidden="true">✕</span></button>
+    </div>
+    <div class="modal-body">
+      <div style="font-size:14px;margin-bottom:8px;">
+        Channel will change to <strong id="dynBroadcast">—</strong> in <strong id="dynCountdown">5</strong> seconds…
+      </div>
+      <div class="muted" id="dynGameLine" style="margin-bottom:6px;">—</div>
+      <div class="muted" id="dynClockLine">—</div>
+      <div style="margin-top:12px;display:flex;gap:8px;">
+        <button id="btnDynSwitchNow">Switch now</button>
+        <button id="btnDynCancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+  <script src="sidepanel.js"></script>
+</body>
+</html>
