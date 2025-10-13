@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Fantasy Switcher",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "View Fantasy Team in Sidepanel w/ Dynamic Viewing",
   "permissions": ["sidePanel", "tabs", "cookies", "alarms", "storage", "scripting"],
   "host_permissions": [
