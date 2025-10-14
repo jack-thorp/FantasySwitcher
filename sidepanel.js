@@ -82,6 +82,120 @@ function sendMessage(payload){
   });
 }
 /* --------------------------------------- */
+/* ---------- Connect TV Providers ------- */
+/* --------------------------------------- */
+const FS_KEYS = {
+  providers: "FS_providers" // array of provider strings (i.e., ["youtubetv","primevideo"])
+};
+const providerUI = {
+  settingsCard: document.getElementById("providerSettingsCard"),
+  openBtn: document.getElementById("openProviderModalBtn"),
+  modal: document.getElementById("providerModal"),
+  modalClose: document.getElementById("providerModalClose"),
+  grid: document.getElementById("providerGrid"),
+};
+
+function providersGet() {
+  return new Promise(res => {
+    chrome.storage.sync.get({ [FS_KEYS.providers]: [] }, data => {
+      res(data[FS_KEYS.providers] || []);
+    });
+  });
+}
+function providersSet(list) {
+  return chrome.storage.sync.set({ [FS_KEYS.providers]: list });
+}
+function hydrateProviders(list) {
+  if (!providerUI.grid) return;
+  providerUI.grid.querySelectorAll(".provider-card").forEach(card => {
+    const id = card.dataset.provider;
+    card.classList.toggle("active", list.includes(id));
+  });
+    // reflect count in settings row
+    const desc = providerUI.settingsCard?.querySelector(".desc");
+    if (desc) {
+      if (!list.length) {
+        desc.textContent = "Pick where we can switch you to live games.";
+      } else {
+        const names = list.map(id =>
+          id === "primevideo" ? "Prime Video" :
+          id === "directvstream" ? "DIRECTV Stream" :
+          "YouTube TV"
+        );
+        desc.textContent = `Connected: ${names.join(", ")}`;
+      }
+    }
+}
+
+// close provider modal when clicking background
+document.getElementById("providerModal")?.addEventListener("click", (e) => {
+  if (e.target.id === "providerModal") closeProviderModal();
+});
+
+// open/close modal
+function openProviderModal(){ providerUI.modal?.classList.remove("hidden"); }
+function closeProviderModal(){ providerUI.modal?.classList.add("hidden"); }
+
+let __fsProvidersInited = false;
+async function initProviderSelection() {
+  if (__fsProvidersInited) return;
+  __fsProvidersInited = true;
+
+  if (!providerUI.settingsCard) return; // HTML not present
+
+  // open from button OR clicking the row
+  providerUI.openBtn?.addEventListener("click", (e) => { e.stopPropagation(); openProviderModal(); });
+  providerUI.settingsCard?.addEventListener("click", (e) => {
+    if (e.target.closest("#openProviderModalBtn")) return;
+    openProviderModal();
+  });
+
+  providerUI.modalClose?.addEventListener("click", closeProviderModal);
+  providerUI.doneBtn?.addEventListener("click", closeProviderModal);
+
+  // close when clicking the dark backdrop
+  providerUI.modal?.addEventListener("click", (e) => {
+    if (e.target === providerUI.modal) closeProviderModal();
+  });
+
+  // click a provider: open site, toggle selection, persist
+  providerUI.grid?.addEventListener("click", async (e) => {
+    const card = e.target.closest(".provider-card");
+    if (!card) return;
+
+    const id = card.dataset.provider;
+    const url = card.dataset.url;
+
+    const current = await providersGet();
+    const i = current.indexOf(id);
+    const isCurrentlySelected = i >= 0;
+
+    // toggle active state
+    if (isCurrentlySelected) {
+      current.splice(i, 1); // unselect
+    } else {
+      current.push(id); // select
+      // ✅ only open the URL when adding (selecting) a provider
+      try {
+        chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
+          if (tabs[0]) chrome.tabs.update(tabs[0].id, { url });
+        });
+      } catch {
+        window.location.href = url; // fallback if Chrome API unavailable
+      }
+    }
+
+    await providersSet(current);
+    hydrateProviders(current);
+  });
+
+  hydrateProviders(await providersGet());
+}
+
+// run after DOM ready to save providers
+document.addEventListener("DOMContentLoaded", initProviderSelection);
+
+/* --------------------------------------- */
 /* ----- Change Channel Dynamic Logic ---- */
 /* --------------------------------------- */
 
@@ -295,14 +409,29 @@ async function loadRoster() {
       const pro  = el.dataset.pro || "";
       if (!live || !pro) return;
       const r = await sendMessage({ type: "watch-player-game", teamAbbrev: pro });
-      setMsg(r?.ok ? `Opening ${r.channel?.toUpperCase() || "channel"}…` : (r?.error || "Unable to open broadcast."), !!r?.ok, !r?.ok);
-  
+
       if (r?.ok) {
-        // SPEC: manual click turns OFF dynamic mode
+        const pretty =
+          r.provider === "primevideo" ? "Prime Video" :
+          r.provider === "directvstream" ? "DIRECTV Stream" :
+          "YouTube TV";
+        setMsg(`Opening ${pretty}…`, true, false);
+
+        // Manual selection turns OFF dynamic mode
         cancelPendingDynamic();
         saveDynamic(false);
         if (els.toggleDynamic) els.toggleDynamic.checked = false;
         setMsg("Dynamic switching OFF (manual selection made).");
+      } else if (r?.code === "provider-blocked") {
+        const pretty =
+          r.provider === "primevideo" ? "Prime Video" :
+          r.provider === "directvstream" ? "DIRECTV Stream" :
+          "YouTube TV";
+        setMsg(`This action uses ${pretty}, which isn't enabled. Turn it on in Settings - Connect TV Providers.`, false, true);
+        openConfig?.();
+        openProviderModal?.();
+      } else {
+        setMsg(r?.error || "Unable to open broadcast.", false, true);
       }
     });
   });
@@ -411,15 +540,34 @@ async function refreshRoster() {
       const best = pickBestPlayer(LAST_ROSTER);
       if (best && best.pro) {
         // Ask background to confirm the broadcast & provide scoreboard lines
-        const resp = await sendMessage({ type: "dynamic-propose", teamAbbrev: best.pro });
-        if (resp?.ok && resp.details) {
-          if (resp.details.alreadyOpen) {
-            setMsg(`Already on ${resp.details.channel?.toUpperCase() || "channel"} — no switch needed.`, true, false);
-          } else {
-            showDynamicSwitchCountdown(resp.details);
+          const resp = await sendMessage({ type: "dynamic-propose", teamAbbrev: best.pro });
+          const details = resp?.details;
+
+          if (details && details.allowed === false) {
+            const pretty =
+              details.provider === "primevideo" ? "Prime Video" :
+              details.provider === "directvstream" ? "DIRECTV Stream" :
+              "YouTube TV";
+
+            setMsg(`Auto-switch blocked: enable ${pretty} in Settings → Connect TV Providers.`, false, true);
+            openConfig?.();
+            openProviderModal?.();
+            return; // do not show the countdown
           }
+          
+          if (details && details.allowed === false) {
+            const pretty =
+              details.provider === "primevideo" ? "Prime Video" :
+              details.provider === "directvstream" ? "DIRECTV Stream" :
+              "YouTube TV";
+            setMsg(`Auto-switch blocked: enable ${pretty} in Settings → Connect TV Providers.`, false, true);
+            openConfig?.();
+            openProviderModal?.();
+            return;
+          }
+          // ...otherwise continue to your existing showDynamicSwitchCountdown(details)
+          showDynamicSwitchCountdown(details);
         }
-      }
     }
   } catch (e) {
         console.warn("[FS/panel] refreshRoster → FAIL", e);

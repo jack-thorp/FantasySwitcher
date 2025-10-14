@@ -32,6 +32,26 @@ function normalizeBroadcast(b) {
   return s;
 }
 
+// handling which provders to show:
+async function getSelectedProviders() {
+  const { FS_providers = [] } = await chrome.storage.sync.get({ FS_providers: [] });
+  return Array.isArray(FS_providers) ? FS_providers : [];
+}
+
+// Map a broadcast/channel key to our provider ids used in storage (defaults to YoutubeTV)
+function providerForBroadcastKey(key) {
+  // normalize
+  const k = String(key || "").toLowerCase();
+  // Expand these as you add more sources:
+  if (k.includes("prime")) return "primevideo";
+  if (k.includes("directv")) return "directvstream";
+  // default bucket → YouTube TV
+  return "youtubetv";
+}
+
+
+
+
   // holds draft info -> currently using w/ prioritization
 const DRAFT_CACHE = new Map();
   // how long to hold draft info (wanted to build this logic in now for later use)
@@ -276,24 +296,6 @@ async function fetchFanProfile(swid) {
   return fetchJson(fanApiUrlFromSwid(swid));
 }
 
-function normalizeAbbrev(ab) {
-  if (!ab) return "";
-  const up = ab.toUpperCase();
-  // ESPN has used different codes across endpoints/seasons.
-    // Left side = what "might" appear on roster data,
-    // right side = the canonical code used by the NFL scoreboard.
-  const map = {
-    JAC: "JAX",
-    WAS: "WSH",
-    LA:  "LAR",
-    SD:  "LAC",
-    STL: "LAR",
-    OAK: "LV"
-  };
-  return map[up] || up;
-}
-
-
 // -------- NFL scoreboard (for opponent/when/live score/possession) --------
 async function fetchNflScoreboardMap(week) {
   const url = week
@@ -303,7 +305,7 @@ async function fetchNflScoreboardMap(week) {
   const data = await fetchJson(url);
   const map = new Map();
 
-  const ALT_TO_CANON = { WAS: "WSH", STL: "LAR", LA: "LAR", SD: "LAC", ARZ: "ARI" };
+  const ALT_TO_CANON = { WAS: "WSH", STL: "LAR", LA: "LAR", SD: "LAC", ARZ: "ARI", JAC:"JAX", OAK:"LV"};
   const normalize = (ab) => ALT_TO_CANON[(ab || "").toUpperCase()] || (ab || "").toUpperCase();
 
   for (const ev of (data.events || [])) {
@@ -361,7 +363,8 @@ function attachMatchups(players, boardMap) {
     const m = boardMap.get(ab);
     if (m) {
       const vs = m.selfIsHome ? `vs ${m.oppAbbrev}` : `@ ${m.oppAbbrev}`;
-      p.game = `${ab} ${vs} • ${m.when}`;
+      const when = m.whenDate ? formatKick(m.whenDate) : '';
+      p.game = `${ab} ${vs} • ${when}`.trim();
     } else {
       p.game = 'Bye';
     }
@@ -826,19 +829,32 @@ if (msg.type === "watch-player-game") {
     }
 
     // ---- 2) Resolve broadcast key (with fallbacks)
-    let key = normalizeBroadcast(board.broadcast);
-    if (!key || key === board.broadcast) {
-      // Try richer names array if present on your board object
-      try {
-        const guess = (board.broadcasts?.names?.[0] || board.broadcasts?.[0] || "")
-          .toString().toLowerCase();
-        if (guess) key = normalizeBroadcast(guess);
-      } catch {}
-    }
-    console.log("[FS/bg][watch] broadcast resolved", {
-      raw: board.broadcast,
-      key
-    });
+      let key = normalizeBroadcast(board.broadcast);
+      if (!key || key === board.broadcast) {
+        try {
+          const guess = (board.broadcasts?.names?.[0] || board.broadcasts?.[0] || "")
+            .toString().toLowerCase();
+          if (guess) key = normalizeBroadcast(guess);
+        } catch {}
+      }
+      console.log("[FS/bg][watch] broadcast resolved", { raw: board.broadcast, key });
+
+      // ✅ ---- 2.5) Gate by provider selection
+      const allowed = await getSelectedProviders();
+      const provider = providerForBroadcastKey(key);
+      // If at least one provider is enabled, only allow those.
+      // If none enabled, treat as “allow all” for convenience.
+      if (allowed.length && !allowed.includes(provider)) {
+        console.log("[FS/bg][watch] blocked provider", { provider, allowed });
+        sendResponse({
+          ok: false,
+          code: "provider-blocked",
+          provider,
+          channel: key,
+          error: `Provider ${provider} not enabled`
+        });
+        return;
+      }
 
     // ---- 3) PRIME branch
     if (key === "prime") {
@@ -937,8 +953,37 @@ if (msg.type === "watch-player-game") {
             sendResponse({ ok:false, error:"No scoreboard info for team." });
             return;
           }
+
           const key = normalizeBroadcast(board.broadcast);
 
+          // ✅ ---- Provider gating for dynamic switching
+          const allowed = await getSelectedProviders();
+          const provider = providerForBroadcastKey(key);
+          const permitted = !allowed.length || allowed.includes(provider);
+
+          // If not permitted, respond gracefully and skip further work
+          if (!permitted) {
+            console.log("[FS/bg][dynamic-propose] provider blocked", { provider, allowed });
+            sendResponse({
+              ok: true, // return ok so the sidepanel can handle it gracefully
+              details: {
+                channel: key || "unknown",
+                provider,
+                allowed: false,
+                teamAbbrev,
+                oppAbbrev: board.oppAbbrev || "",
+                alreadyOpen: false,
+                clock: board.clock || "",
+                period: board.period || 0,
+                scoreHome: Number.isFinite(board.scoreHome) ? board.scoreHome : 0,
+                scoreAway: Number.isFinite(board.scoreAway) ? board.scoreAway : 0,
+                meIsHome: !!board.selfIsHome
+              }
+            });
+            return;
+          }
+
+          // Normal dynamic flow (provider is allowed)
           let alreadyOpen = false;
           let channel = key;
           let channelUrl = null;
@@ -967,6 +1012,8 @@ if (msg.type === "watch-player-game") {
 
           const details = {
             channel: key || "unknown",
+            provider,
+            allowed: true,
             teamAbbrev,
             oppAbbrev: board.oppAbbrev || "",
             alreadyOpen,
@@ -976,12 +1023,13 @@ if (msg.type === "watch-player-game") {
             scoreAway: Number.isFinite(board.scoreAway) ? board.scoreAway : 0,
             meIsHome: !!board.selfIsHome
           };
-          sendResponse({ ok:true, details });
+
+          sendResponse({ ok: true, details });
         } catch (e) {
           sendResponse({ ok:false, error: e?.message || "dynamic-propose failed" });
         }
         return;
-      }      
+}     
 
       sendResponse({ ok: false, error: "Unknown message" });
     } catch (e) {

@@ -14,5 +14,15 @@
   ],
   "background": { "service_worker": "background.js" },
   "side_panel": { "default_path": "sidepanel.html" },
-  "action": { "default_title": "Open Fantasy Switcher" }
+  "action": { "default_title": "Open Fantasy Switcher" },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "images/tv-providers/youtubetv.svg",
+        "images/tv-providers/primevideo.svg",
+        "images/tv-providers/directvstream.svg"
+      ],
+      "matches": ["<all_urls>"]
+    }
+  ]
 }
