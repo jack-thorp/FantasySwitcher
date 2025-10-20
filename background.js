@@ -2,6 +2,8 @@
 const ESPN_FANTASY_URL = "https://www.espn.com/fantasy/";
 const YTTV_BASE = "https://tv.youtube.com/watch/";
 const PRIME_TNF_URL = "https://www.primevideo.com/collection/tnf";
+const DIRECTV_BASE = "https://streamtv.directv.com/";
+const DIRECTV_GUIDE_URL = `${DIRECTV_BASE}watch/guide`;
   // broadcast mapping (part of ESPN Matchup Response)
 const CHANNELS = {
   espn: "B5aqIyF4UFw",
@@ -23,7 +25,7 @@ function normalizeBroadcast(b) {
   const s = (b || "").toLowerCase();
   if (s.includes("nfl") && s.includes("network")) return "nfln";
   if (s.includes("nfln") || s.includes("nfl net")) return "nfln";
-  if (s.includes("prime")) return "prime";
+  if (s.includes("prime") || s.includes("amazon")) return "prime";
   if (s.includes("abc"))   return "abc";
   if (s.includes("espn"))  return "espn";
   if (s.includes("nbc"))   return "nbc";
@@ -39,14 +41,36 @@ async function getSelectedProviders() {
 }
 
 // Map a broadcast/channel key to our provider ids used in storage (defaults to YoutubeTV)
-function providerForBroadcastKey(key) {
-  // normalize
-  const k = String(key || "").toLowerCase();
-  // Expand these as you add more sources:
-  if (k.includes("prime")) return "primevideo";
-  if (k.includes("directv")) return "directvstream";
-  // default bucket → YouTube TV
-  return "youtubetv";
+const DEFAULT_PROVIDER_PRIORITY = ["youtubetv", "directvstream", "primevideo"];
+const RECOMMENDED_PROVIDER_PRIORITY = ["directvstream", "youtubetv", "primevideo"];
+const PROVIDER_KEY_SUPPORT = {
+  youtubetv: new Set(["abc", "cbs", "fox", "nbc", "espn", "nfln", "unknown"]),
+  directvstream: new Set(["abc", "cbs", "fox", "nbc", "espn", "nfln", "unknown"]),
+  primevideo: new Set(["prime"])
+};
+
+function providerSupports(providerId, key) {
+  const normalized = (key || "unknown").toLowerCase() || "unknown";
+  const supported = PROVIDER_KEY_SUPPORT[providerId];
+  if (!supported) return false;
+  if (supported.has("*")) return true;
+  return supported.has(normalized);
+}
+
+function providerForBroadcastKey(key, selectedList) {
+  const normalized = (key || "unknown").toLowerCase() || "unknown";
+  const candidates =
+    Array.isArray(selectedList) && selectedList.length
+      ? selectedList
+      : DEFAULT_PROVIDER_PRIORITY;
+  for (const provider of candidates) {
+    if (providerSupports(provider, normalized)) return provider;
+  }
+  return null;
+}
+
+function resolveDirectvUrl(key) {
+  return DIRECTV_GUIDE_URL;
 }
 
 
@@ -839,25 +863,40 @@ if (msg.type === "watch-player-game") {
       }
       console.log("[FS/bg][watch] broadcast resolved", { raw: board.broadcast, key });
 
-      // ✅ ---- 2.5) Gate by provider selection
-      const allowed = await getSelectedProviders();
-      const provider = providerForBroadcastKey(key);
-      // If at least one provider is enabled, only allow those.
-      // If none enabled, treat as “allow all” for convenience.
-      if (allowed.length && !allowed.includes(provider)) {
-        console.log("[FS/bg][watch] blocked provider", { provider, allowed });
+      
+// ✅ ---- Provider selection and gating
+    const selectedProviders = await getSelectedProviders();
+    const providerChoice = providerForBroadcastKey(
+      key,
+      selectedProviders.length ? selectedProviders : undefined
+    );
+    const fallbackProvider = providerForBroadcastKey(key, DEFAULT_PROVIDER_PRIORITY);
+
+    if (!providerChoice) {
+      if (selectedProviders.length) {
+        const recommended = providerForBroadcastKey(key, RECOMMENDED_PROVIDER_PRIORITY);
+        const blocked = recommended || fallbackProvider || "youtubetv";
+        console.log("[FS/bg][watch] provider blocked", { blocked, selectedProviders });
         sendResponse({
           ok: false,
           code: "provider-blocked",
-          provider,
+          provider: blocked,
           channel: key,
-          error: `Provider ${provider} not enabled`
+          error: `Provider ${blocked} not enabled`
         });
         return;
       }
+      if (!fallbackProvider) {
+        sendResponse({ ok: false, error: "No supported provider for this broadcast." });
+        return;
+      }
+    }
 
-    // ---- 3) PRIME branch
-    if (key === "prime") {
+    const providerId = providerChoice || fallbackProvider || "youtubetv";
+    const channelLabel = key || "unknown";
+    console.log("[FS/bg][watch] provider selected", { provider: providerId, channel: channelLabel });
+
+    if (providerId === "primevideo") {
       const url = PRIME_TNF_URL;
       const tabs = await findTabsByUrl(["https://www.primevideo.com/*","https://www.amazon.com/*"]);
       let tab = tabs.length ? mostRecent(tabs) : null;
@@ -867,7 +906,7 @@ if (msg.type === "watch-player-game") {
         console.log("[FS/bg][watch] PRIME already open, focusing");
         try { await chrome.windows.update(tab.windowId, { focused: true }); } catch {}
         try { await chrome.tabs.update(tab.id, { active: true }); } catch {}
-        sendResponse({ ok:true, channel:"prime", url: tab.url, reused:true, alreadyOpen:true });
+        sendResponse({ ok:true, provider: providerId, channel: channelLabel, url: tab.url, reused:true, alreadyOpen:true });
         return;
       }
 
@@ -880,157 +919,174 @@ if (msg.type === "watch-player-game") {
         if (tab?.windowId) { try { await chrome.windows.update(tab.windowId, { focused: true }); } catch {} }
       }
       if (tab?.id) { try { await waitForComplete(tab.id); } catch {} }
-      sendResponse({ ok:true, channel:"prime", url, reused: !!tabs.length, alreadyOpen:false });
+      sendResponse({ ok:true, provider: providerId, channel: channelLabel, url, reused: !!tabs.length, alreadyOpen:false });
       return;
     }
 
-    // ---- 4) YTTV branch
-    const id = CHANNELS[key];
-    const url = id ? (YTTV_BASE + id) : null;
-
-    if (!id || !url) {
-      console.warn("[FS/bg][watch] missing YTTV id for key", { key });
-      // Fallback: at least focus/open YTTV home so it’s not a no-op
-      const tabs = await findTabsByUrl(["https://tv.youtube.com/*"]);
+    if (providerId === "directvstream") {
+      const url = resolveDirectvUrl(key);
+      const tabs = await findTabsByUrl(["https://streamtv.directv.com/*"]);
       let tab = tabs.length ? mostRecent(tabs) : null;
-      if (tab) {
-        console.log("[FS/bg][watch] focusing YTTV home (no id mapping)");
+      const alreadyOpen = !!(tab && typeof tab.url === "string" && tab.url.startsWith(DIRECTV_BASE));
+
+      if (alreadyOpen) {
+        console.log("[FS/bg][watch] DIRECTV Stream already open, focusing");
         try { await chrome.windows.update(tab.windowId, { focused: true }); } catch {}
         try { await chrome.tabs.update(tab.id, { active: true }); } catch {}
-        sendResponse({ ok:true, channel:"youtubetv", url: tab.url || "https://tv.youtube.com/", reused:true, alreadyOpen:false });
-        return;
-      } else {
-        console.log("[FS/bg][watch] opening YTTV home (no id mapping)");
-        tab = await chrome.tabs.create({ url: "https://tv.youtube.com/", active: true });
-        if (tab?.id) { try { await waitForComplete(tab.id); } catch {} }
-        sendResponse({ ok:true, channel:"youtubetv", url: "https://tv.youtube.com/", reused:false, alreadyOpen:false });
+        sendResponse({ ok:true, provider: providerId, channel: channelLabel, url: tab.url, reused:true, alreadyOpen:true });
         return;
       }
+
+      if (tab) {
+        console.log("[FS/bg][watch] navigating DIRECTV tab →", url);
+        await focusAndNavigate(tab, url);
+      } else {
+        console.log("[FS/bg][watch] creating DIRECTV tab →", url);
+        tab = await chrome.tabs.create({ url, active: true });
+        if (tab?.windowId) { try { await chrome.windows.update(tab.windowId, { focused: true }); } catch {} }
+      }
+      if (tab?.id) { try { await waitForComplete(tab.id); } catch {} }
+      sendResponse({ ok:true, provider: providerId, channel: channelLabel, url, reused: !!tabs.length, alreadyOpen:false });
+      return;
     }
 
-    // We have a channel id -> try to reuse existing YTTV tab
+    const id = await resolveChannelId(key);
     const tabs = await findTabsByUrl(["https://tv.youtube.com/*"]);
     let tab = tabs.length ? mostRecent(tabs) : null;
+    const targetUrl = id ? (YTTV_BASE + id) : "https://tv.youtube.com/";
+    let alreadyOpen = false;
 
-    const alreadyOpen =
-      !!(tab && typeof tab.url === "string" && (
-        tab.url.includes(`/watch/${id}`) ||
-        (new URL(tab.url)).searchParams.get("v") === id
-      ));
+    if (id && tab && typeof tab.url === "string") {
+      try {
+        const u = new URL(tab.url);
+        alreadyOpen = u.pathname.includes(`/watch/${id}`) || u.searchParams.get("v") === id;
+      } catch {}
+    } else if (!id && tab && typeof tab.url === "string") {
+      alreadyOpen = tab.url.startsWith("https://tv.youtube.com/");
+    }
 
     if (alreadyOpen) {
       console.log("[FS/bg][watch] YTTV channel already open, focusing", { id });
       try { await chrome.windows.update(tab.windowId, { focused: true }); } catch {}
       try { await chrome.tabs.update(tab.id, { active: true }); } catch {}
-      sendResponse({ ok:true, channel:key, url: tab.url, reused:true, alreadyOpen:true });
+      sendResponse({ ok:true, provider: providerId, channel: channelLabel, url: tab.url, reused:true, alreadyOpen:true });
       return;
     }
 
     if (tab) {
-      console.log("[FS/bg][watch] navigating YTTV tab →", url);
-      await focusAndNavigate(tab, url);
+      console.log("[FS/bg][watch] navigating YTTV tab →", targetUrl);
+      await focusAndNavigate(tab, targetUrl);
     } else {
-      console.log("[FS/bg][watch] creating YTTV tab →", url);
-      tab = await chrome.tabs.create({ url, active: true });
+      console.log("[FS/bg][watch] creating YTTV tab →", targetUrl);
+      tab = await chrome.tabs.create({ url: targetUrl, active: true });
       if (tab?.windowId) { try { await chrome.windows.update(tab.windowId, { focused: true }); } catch {} }
     }
 
     if (tab?.id) { try { await waitForComplete(tab.id); } catch {} }
-    console.log("[FS/bg][watch] done", { ms: Date.now() - started });
-    sendResponse({ ok:true, channel:key, url, reused: !!tabs.length, alreadyOpen:false });
+    sendResponse({ ok:true, provider: providerId, channel: channelLabel, url: targetUrl, reused: !!tabs.length, alreadyOpen:false });
     return;
   } catch (e) {
     console.error("[FS/bg][watch] failed", { ms: Date.now() - started, error: e?.message || e });
     sendResponse({ ok:false, error: e?.message || "watch-player-game failed" });
   }
 }
-    // supports dynamic switching by seeing if chanel is already open
-      if (msg.type === "dynamic-propose") {
-        const { teamAbbrev } = msg;
-        try {
-          const board = SCOREBOARD_CACHE.map?.get?.(teamAbbrev);
-          if (!board || (board.state !== "in" && board.state !== "post" && board.state !== "pre")) {
-            sendResponse({ ok:false, error:"No scoreboard info for team." });
-            return;
-          }
-
-          const key = normalizeBroadcast(board.broadcast);
-
-          // ✅ ---- Provider gating for dynamic switching
-          const allowed = await getSelectedProviders();
-          const provider = providerForBroadcastKey(key);
-          const permitted = !allowed.length || allowed.includes(provider);
-
-          // If not permitted, respond gracefully and skip further work
-          if (!permitted) {
-            console.log("[FS/bg][dynamic-propose] provider blocked", { provider, allowed });
-            sendResponse({
-              ok: true, // return ok so the sidepanel can handle it gracefully
-              details: {
-                channel: key || "unknown",
-                provider,
-                allowed: false,
-                teamAbbrev,
-                oppAbbrev: board.oppAbbrev || "",
-                alreadyOpen: false,
-                clock: board.clock || "",
-                period: board.period || 0,
-                scoreHome: Number.isFinite(board.scoreHome) ? board.scoreHome : 0,
-                scoreAway: Number.isFinite(board.scoreAway) ? board.scoreAway : 0,
-                meIsHome: !!board.selfIsHome
-              }
-            });
-            return;
-          }
-
-          // Normal dynamic flow (provider is allowed)
-          let alreadyOpen = false;
-          let channel = key;
-          let channelUrl = null;
-
-          if (key === "prime") {
-            // Is Prime Already Open?
-            const tabs = await findTabsByUrl(["https://www.primevideo.com/*","https://www.amazon.com/*"]);
-            const tab = tabs.length ? mostRecent(tabs) : null;
-            alreadyOpen = !!(tab && typeof tab.url === "string" && tab.url.startsWith(PRIME_TNF_URL));
-            channelUrl = PRIME_TNF_URL;
-          } else {
-            // Is YouTube TV Already Open?
-            const id = await resolveChannelId(key);
-            if (id) {
-              const tabs = await findTabsByUrl(["https://tv.youtube.com/*"]);
-              const tab = tabs.length ? mostRecent(tabs) : null;
-              if (tab && typeof tab.url === "string") {
-                try {
-                  const u = new URL(tab.url);
-                  alreadyOpen = u.pathname.includes(`/watch/${id}`) || (u.searchParams.get("v") === id);
-                } catch {}
-              }
-              channelUrl = id ? (YTTV_BASE + id) : null;
-            }
-          }
-
-          const details = {
-            channel: key || "unknown",
-            provider,
-            allowed: true,
-            teamAbbrev,
-            oppAbbrev: board.oppAbbrev || "",
-            alreadyOpen,
-            clock: board.clock || "",
-            period: board.period || 0,
-            scoreHome: Number.isFinite(board.scoreHome) ? board.scoreHome : 0,
-            scoreAway: Number.isFinite(board.scoreAway) ? board.scoreAway : 0,
-            meIsHome: !!board.selfIsHome
-          };
-
-          sendResponse({ ok: true, details });
-        } catch (e) {
-          sendResponse({ ok:false, error: e?.message || "dynamic-propose failed" });
-        }
+// supports dynamic switching by seeing if chanel is already open
+  if (msg.type === "dynamic-propose") {
+    const { teamAbbrev } = msg;
+    try {
+      const board = SCOREBOARD_CACHE.map?.get?.(teamAbbrev);
+      if (!board || (board.state !== "in" && board.state !== "post" && board.state !== "pre")) {
+        sendResponse({ ok:false, error:"No scoreboard info for team." });
         return;
-}     
+      }
 
+      const key = normalizeBroadcast(board.broadcast);
+      const selectedProviders = await getSelectedProviders();
+      const providerChoice = providerForBroadcastKey(
+        key,
+        selectedProviders.length ? selectedProviders : undefined
+      );
+      const fallbackProvider = providerForBroadcastKey(key, DEFAULT_PROVIDER_PRIORITY);
+
+      if (!providerChoice) {
+        if (selectedProviders.length) {
+          const recommended = providerForBroadcastKey(key, RECOMMENDED_PROVIDER_PRIORITY);
+          const blocked = recommended || fallbackProvider || "youtubetv";
+          console.log("[FS/bg][dynamic-propose] provider blocked", { blocked, selectedProviders });
+          sendResponse({
+            ok: true,
+            details: {
+              channel: key || "unknown",
+              provider: blocked,
+              allowed: false,
+              teamAbbrev,
+              oppAbbrev: board.oppAbbrev || "",
+              alreadyOpen: false,
+              clock: board.clock || "",
+              period: board.period || 0,
+              scoreHome: Number.isFinite(board.scoreHome) ? board.scoreHome : 0,
+              scoreAway: Number.isFinite(board.scoreAway) ? board.scoreAway : 0,
+              meIsHome: !!board.selfIsHome
+            }
+          });
+          return;
+        }
+        if (!fallbackProvider) {
+          sendResponse({ ok:false, error:"No supported provider for this broadcast." });
+          return;
+        }
+      }
+
+      const providerId = providerChoice || fallbackProvider || "youtubetv";
+      let alreadyOpen = false;
+      let channelUrl = null;
+
+      if (providerId === "primevideo") {
+        const tabs = await findTabsByUrl(["https://www.primevideo.com/*","https://www.amazon.com/*"]);
+        const tab = tabs.length ? mostRecent(tabs) : null;
+        alreadyOpen = !!(tab && typeof tab.url === "string" && tab.url.startsWith(PRIME_TNF_URL));
+        channelUrl = PRIME_TNF_URL;
+      } else if (providerId === "directvstream") {
+        const tabs = await findTabsByUrl(["https://streamtv.directv.com/*"]);
+        const tab = tabs.length ? mostRecent(tabs) : null;
+        alreadyOpen = !!(tab && typeof tab.url === "string" && tab.url.startsWith(DIRECTV_BASE));
+        channelUrl = resolveDirectvUrl(key);
+      } else {
+        const id = await resolveChannelId(key);
+        channelUrl = id ? (YTTV_BASE + id) : "https://tv.youtube.com/";
+        const tabs = await findTabsByUrl(["https://tv.youtube.com/*"]);
+        const tab = tabs.length ? mostRecent(tabs) : null;
+        if (id && tab && typeof tab.url === "string") {
+          try {
+            const u = new URL(tab.url);
+            alreadyOpen = u.pathname.includes(`/watch/${id}`) || u.searchParams.get("v") === id;
+          } catch {}
+        } else if (!id && tab && typeof tab.url === "string") {
+          alreadyOpen = tab.url.startsWith("https://tv.youtube.com/");
+        }
+      }
+
+      const details = {
+        channel: key || "unknown",
+        provider: providerId,
+        allowed: true,
+        channelUrl,
+        teamAbbrev,
+        oppAbbrev: board.oppAbbrev || "",
+        alreadyOpen,
+        clock: board.clock || "",
+        period: board.period || 0,
+        scoreHome: Number.isFinite(board.scoreHome) ? board.scoreHome : 0,
+        scoreAway: Number.isFinite(board.scoreAway) ? board.scoreAway : 0,
+        meIsHome: !!board.selfIsHome
+      };
+
+      sendResponse({ ok: true, details });
+    } catch (e) {
+      sendResponse({ ok:false, error: e?.message || "dynamic-propose failed" });
+    }
+    return;
+  }
       sendResponse({ ok: false, error: "Unknown message" });
     } catch (e) {
       sendResponse({ ok: false, error: e?.message || String(e) });

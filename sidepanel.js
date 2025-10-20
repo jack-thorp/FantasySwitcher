@@ -69,6 +69,15 @@ function setMsg(text, ok=false, err=false) {
   els.msg.className = "msg" + (ok ? " ok" : "") + (err ? " err" : "");
 }
 
+function prettyProvider(id) {
+  switch (id) {
+    case "primevideo": return "Prime Video";
+    case "directvstream": return "DIRECTV Stream";
+    case "youtubetv": return "YouTube TV";
+    default: return "YouTube TV";
+  }
+}
+
 // function to communicate between sidepanel.js and background.js
 function sendMessage(payload){
   return new Promise((resolve)=>{
@@ -204,7 +213,7 @@ let dynamicEnabled = false; // flag for auto-switch logic
   // timers for dynamic switch variable creation
 let pendingDynTimeout = null; // set timeout
 let pendingDynTick = null; // set interval
-let pendingDynTarget = null; // { channel, teamAbbrev } -> proposed switch target
+let pendingDynTarget = null; // { channel, teamAbbrev, provider } -> proposed switch target
 
 // uses chrome.storage.sync so the setting values are saved between closing/opening app
 function saveDynamic(val){
@@ -411,22 +420,13 @@ async function loadRoster() {
       const r = await sendMessage({ type: "watch-player-game", teamAbbrev: pro });
 
       if (r?.ok) {
-        const pretty =
-          r.provider === "primevideo" ? "Prime Video" :
-          r.provider === "directvstream" ? "DIRECTV Stream" :
-          "YouTube TV";
-        setMsg(`Opening ${pretty}…`, true, false);
-
-        // Manual selection turns OFF dynamic mode
+        const pretty = prettyProvider(r.provider);
         cancelPendingDynamic();
         saveDynamic(false);
         if (els.toggleDynamic) els.toggleDynamic.checked = false;
-        setMsg("Dynamic switching OFF (manual selection made).");
+        setMsg(`Opening ${pretty}. Dynamic switching is OFF until you re-enable it.`, true, false);
       } else if (r?.code === "provider-blocked") {
-        const pretty =
-          r.provider === "primevideo" ? "Prime Video" :
-          r.provider === "directvstream" ? "DIRECTV Stream" :
-          "YouTube TV";
+        const pretty = prettyProvider(r.provider);
         setMsg(`This action uses ${pretty}, which isn't enabled. Turn it on in Settings - Connect TV Providers.`, false, true);
         openConfig?.();
         openProviderModal?.();
@@ -544,22 +544,7 @@ async function refreshRoster() {
           const details = resp?.details;
 
           if (details && details.allowed === false) {
-            const pretty =
-              details.provider === "primevideo" ? "Prime Video" :
-              details.provider === "directvstream" ? "DIRECTV Stream" :
-              "YouTube TV";
-
-            setMsg(`Auto-switch blocked: enable ${pretty} in Settings → Connect TV Providers.`, false, true);
-            openConfig?.();
-            openProviderModal?.();
-            return; // do not show the countdown
-          }
-          
-          if (details && details.allowed === false) {
-            const pretty =
-              details.provider === "primevideo" ? "Prime Video" :
-              details.provider === "directvstream" ? "DIRECTV Stream" :
-              "YouTube TV";
+            const pretty = prettyProvider(details.provider);
             setMsg(`Auto-switch blocked: enable ${pretty} in Settings → Connect TV Providers.`, false, true);
             openConfig?.();
             openProviderModal?.();
@@ -596,10 +581,13 @@ function showDynamicSwitchCountdown(details){
   cancelPendingDynamic();
 
   // pulls fields for mapping matchup with channel
-  const { channel, teamAbbrev, clock, period, scoreHome, scoreAway, meIsHome, oppAbbrev } = details;
-  pendingDynTarget = { channel, teamAbbrev };
+  const { channel, teamAbbrev, clock, period, scoreHome, scoreAway, meIsHome, oppAbbrev, provider } = details;
+  pendingDynTarget = { channel, teamAbbrev, provider: provider || "youtubetv" };
 
-  els.dynBroadcast.textContent = (channel || "unknown").toUpperCase();
+  const channelLabel = (channel || "unknown").toUpperCase();
+  const providerLabel = pendingDynTarget.provider ? `${prettyProvider(pendingDynTarget.provider)} (${channelLabel})` : channelLabel;
+
+  els.dynBroadcast.textContent = providerLabel;
   els.dynGameLine.textContent =
     `${meIsHome ? teamAbbrev : oppAbbrev} ` +
     `${meIsHome ? scoreHome : scoreAway}-${meIsHome ? scoreAway : scoreHome} ` +
@@ -621,7 +609,8 @@ function showDynamicSwitchCountdown(details){
   pendingDynTimeout = setTimeout(async ()=>{
     if (!dynamicEnabled || !pendingDynTarget) return;
     const r = await sendMessage({ type: "watch-player-game", teamAbbrev: pendingDynTarget.teamAbbrev });
-    setMsg(r?.ok ? `Opening ${pendingDynTarget.channel?.toUpperCase() || "channel"}…` : (r?.error || "Unable to open broadcast."), !!r?.ok, !r?.ok);
+    const pretty = prettyProvider(r?.provider || pendingDynTarget.provider);
+    setMsg(r?.ok ? `Opening ${pretty}.` : (r?.error || "Unable to open broadcast."), !!r?.ok, !r?.ok);
     cancelPendingDynamic();
   }, 5000);
 }
@@ -640,7 +629,8 @@ els.btnCloseDyn.addEventListener("click", cancelPendingDynamic);
 els.btnDynSwitchNow.addEventListener("click", async ()=>{
   if (!pendingDynTarget) return;
   const r = await sendMessage({ type: "watch-player-game", teamAbbrev: pendingDynTarget.teamAbbrev });
-  setMsg(r?.ok ? `Opening ${pendingDynTarget.channel?.toUpperCase() || "channel"}…` : (r?.error || "Unable to open broadcast."), !!r?.ok, !r?.ok);
+  const pretty = prettyProvider(r?.provider || pendingDynTarget.provider);
+  setMsg(r?.ok ? `Opening ${pretty}.` : (r?.error || "Unable to open broadcast."), !!r?.ok, !r?.ok);
   cancelPendingDynamic();
 });
 // refresh
