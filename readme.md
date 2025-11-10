@@ -1,7 +1,7 @@
-# Fantasy Switcher
-Current Version: 1.0.0
+# Benchwarmer
+Current Version: 1.1.0
 
-Fantasy Switcher is a chrome side panel extension to display your live ESPN Fantasy Football matchup while switching back and forth between broadcasts (YoutTubeTV or Prime) w/ a single click. 
+Benchwarmer is a chrome side panel extension to display your live ESPN Fantasy Football matchup while switching back and forth between broadcasts (YoutTubeTV or Prime) w/ a single click. 
 
 ## Features:
 - Connects to your ESPN account w/ a click of a button!
@@ -15,6 +15,7 @@ Fantasy Switcher is a chrome side panel extension to display your live ESPN Fant
     - background.js -> background script to control functionality
     - sidepanel.html -> simple UI to trigger switches, see stats, and control preferences
     - sidepanel.js -> script for the sidepanel.html
+    - Images/ -> contains images used in sidepanel
 
 ## Installation:
 1. In Chrome, go to chrome://extensions/

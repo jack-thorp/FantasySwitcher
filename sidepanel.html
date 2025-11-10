@@ -2,7 +2,7 @@
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Fantasy Switcher</title>
+  <title>Benchwarmer</title>
   <style>
     /* Base Information */
     :root { --border:#e6e6e6; --muted:#666; --chip:#f3f4f6; --on-color: #ffe58f;}
@@ -206,6 +206,47 @@
 
     #configModal {z-index: 2000;}
     #dynModal {z-index: 2100;}
+    #providerModal {z-index:2200;}
+
+    /* TV Prodier Modal */
+    .provider-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+    .provider-card { border:2px solid transparent; border-radius:12px; padding:14px; background:var(--surface-2,#f6f7fb); cursor:pointer; transition:.15s border-color,.15s box-shadow,.05s transform; text-align:center; }
+    .provider-card:hover { transform:translateY(-1px); box-shadow:0 4px 14px rgba(0,0,0,.08); }
+    .provider-card.active { border-color:var(--accent,#4f46e5); box-shadow:0 0 0 4px rgba(79,70,229,.12); background:#fff; }
+    .provider-card.disabled {
+      cursor:not-allowed;
+      pointer-events:none;
+      opacity:.6;
+      position:relative;
+    }
+    @media (max-width:520px){ .provider-grid { grid-template-columns:1fr; } }
+    .btn.small { padding:6px 10px; border-radius:10px; }
+
+    /* provider logo */
+    .provider-logo {
+      width: 120px;
+      max-width: 100%;
+      height: auto;
+      display: block;
+      filter: grayscale(1) saturate(0);
+      opacity: .75;
+      transition: filter .15s ease, opacity .15s ease;
+      margin: 6px auto 2px;
+    }
+    .provider-card.active .provider-logo {
+      filter: none;
+      opacity: 1;
+    }
+    .provider-banner {
+      display:inline-block;
+      margin-top:8px;
+      padding:2px 10px;
+      font-size:11px;
+      font-weight:600;
+      color:#b45309;
+      background:#fef3c7;
+      border-radius:999px;
+    }
 
   </style>
 </head>
@@ -213,7 +254,7 @@
   <div class="wrap">
     <!-- Top Row -->
     <div class="topbar">
-      <div class="title">Fantasy Switcher</div>
+      <div class="title">Benchwarmer</div>
       <button id="btnSettings" class="icon-btn" aria-label="Open settings" title="Settings">
         <img src="https://marketplace.canva.com/kkFtU/MAEgSdkkFtU/1/tl/canva-gear-outline-icon-MAEgSdkkFtU.png"
              alt="Settings" width="15" height="15" style="object-fit:contain;" />
@@ -290,6 +331,16 @@
         </button>
       </div>
       <div class="modal-body">
+        <!-- Connect to TV Providers -->
+        <div class="setting-card" id="providerSettingsCard">
+          <div class="setting-icon large">📺</div>
+          <div class="setting-text">
+            <div class="title">Connect TV Providers</div>
+            <div class="desc">Pick which providers we can switch you to live games!</div>
+          </div>
+          <button id="openProviderModalBtn" class="btn small">Select</button>
+        </div>
+        <!-- Dynamic Switch Setting -->
         <div class="setting-card">
           <div class="setting-icon large">⚡</div>
           <div class="setting-text">
@@ -308,27 +359,56 @@
     </div> <!-- /modal-panel -->
   </div>
 <!--========================================================================================-->
-<!-- Dynamic Switch Countdown Modal -->
-<div id="dynModal" class="modal hidden" aria-hidden="true">
-  <div class="modal-backdrop" id="dynBackdrop"></div>
-  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="dynTitle">
-    <div class="modal-hdr">
-      <div id="dynTitle">Switching Broadcast…</div>
-      <button id="btnCloseDyn" class="icon-btn" aria-label="Close"><span aria-hidden="true">✕</span></button>
-    </div>
-    <div class="modal-body">
-      <div style="font-size:14px;margin-bottom:8px;">
-        Channel will change to <strong id="dynBroadcast">—</strong> in <strong id="dynCountdown">5</strong> seconds…
+<!-- Provider Picker Modal -->
+  <div id="providerModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="providerModalTitle">
+    <div class="modal-panel provider-panel">
+      <div class="modal-hdr">
+        <div id="providerModalTitle">Select Providers</div>
+        <button id="providerModalClose" class="icon-btn" aria-label="Close">✕</button>
       </div>
-      <div class="muted" id="dynGameLine" style="margin-bottom:6px;">—</div>
-      <div class="muted" id="dynClockLine">—</div>
-      <div style="margin-top:12px;display:flex;gap:8px;">
-        <button id="btnDynSwitchNow">Switch now</button>
-        <button id="btnDynCancel">Cancel</button>
+
+      <div class="modal-body provider-body">
+        <div id="providerGrid" class="provider-grid">
+          
+          <div class="provider-card" data-provider="youtubetv" data-url="https://tv.youtube.com/">
+            <img class="provider-logo" src="images/tv-providers/youtubetv.svg" alt="YouTube TV" />
+          </div>
+
+          <div class="provider-card" data-provider="primevideo" data-url="https://www.amazon.com/gp/video/storefront">
+            <img class="provider-logo" src="images/tv-providers/primevideo.svg" alt="Prime Video" />
+          </div>
+
+          <div class="provider-card disabled" data-provider="directvstream" aria-disabled="true">
+            <img class="provider-logo" src="images/tv-providers/directtvstream.svg" alt="DIRECTV STREAM" />
+            <div class="provider-banner">To Come Soon!</div>
+          </div>
+          
+        </div>
       </div>
     </div>
   </div>
-</div>
+<!--========================================================================================-->
+<!-- Dynamic Switch Countdown Modal -->
+  <div id="dynModal" class="modal hidden" aria-hidden="true">
+    <div class="modal-backdrop" id="dynBackdrop"></div>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="dynTitle">
+      <div class="modal-hdr">
+        <div id="dynTitle">Switching Broadcast…</div>
+        <button id="btnCloseDyn" class="icon-btn" aria-label="Close"><span aria-hidden="true">✕</span></button>
+      </div>
+      <div class="modal-body">
+        <div style="font-size:14px;margin-bottom:8px;">
+          Channel will change to <strong id="dynBroadcast">—</strong> in <strong id="dynCountdown">5</strong> seconds…
+        </div>
+        <div class="muted" id="dynGameLine" style="margin-bottom:6px;">—</div>
+        <div class="muted" id="dynClockLine">—</div>
+        <div style="margin-top:12px;display:flex;gap:8px;">
+          <button id="btnDynSwitchNow">Switch now</button>
+          <button id="btnDynCancel">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
   <script src="sidepanel.js"></script>
 </body>
 </html>

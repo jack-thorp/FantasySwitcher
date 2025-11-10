@@ -69,6 +69,15 @@ function setMsg(text, ok=false, err=false) {
   els.msg.className = "msg" + (ok ? " ok" : "") + (err ? " err" : "");
 }
 
+function prettyProvider(id) {
+  switch (id) {
+    case "primevideo": return "Prime Video";
+    case "directvstream": return "DIRECTV Stream";
+    case "youtubetv": return "YouTube TV";
+    default: return "YouTube TV";
+  }
+}
+
 // function to communicate between sidepanel.js and background.js
 function sendMessage(payload){
   return new Promise((resolve)=>{
@@ -82,6 +91,124 @@ function sendMessage(payload){
   });
 }
 /* --------------------------------------- */
+/* ---------- Connect TV Providers ------- */
+/* --------------------------------------- */
+const FS_KEYS = {
+  providers: "FS_providers" // array of provider strings (i.e., ["youtubetv","primevideo"])
+};
+const DISABLED_PROVIDERS = new Set(["directvstream"]);
+const providerUI = {
+  settingsCard: document.getElementById("providerSettingsCard"),
+  openBtn: document.getElementById("openProviderModalBtn"),
+  modal: document.getElementById("providerModal"),
+  modalClose: document.getElementById("providerModalClose"),
+  grid: document.getElementById("providerGrid"),
+};
+
+function providersGet() {
+  return new Promise(res => {
+    chrome.storage.sync.get({ [FS_KEYS.providers]: [] }, data => {
+      res(data[FS_KEYS.providers] || []);
+    });
+  });
+}
+function providersSet(list) {
+  return chrome.storage.sync.set({ [FS_KEYS.providers]: list });
+}
+function hydrateProviders(list) {
+  if (!providerUI.grid) return;
+  providerUI.grid.querySelectorAll(".provider-card").forEach(card => {
+    const id = card.dataset.provider;
+    const isDisabled = card.classList.contains("disabled") || DISABLED_PROVIDERS.has(id);
+    card.classList.toggle("active", !isDisabled && list.includes(id));
+  });
+    // reflect count in settings row
+    const desc = providerUI.settingsCard?.querySelector(".desc");
+    if (desc) {
+      const enabledList = list.filter(id => !DISABLED_PROVIDERS.has(id));
+      if (!enabledList.length) {
+        desc.textContent = "Pick where we can switch you to live games.";
+      } else {
+        const names = enabledList.map(id =>
+          id === "primevideo" ? "Prime Video" :
+          id === "directvstream" ? "DIRECTV Stream" :
+          "YouTube TV"
+        );
+        desc.textContent = `Connected: ${names.join(", ")}`;
+      }
+    }
+}
+
+// close provider modal when clicking background
+document.getElementById("providerModal")?.addEventListener("click", (e) => {
+  if (e.target.id === "providerModal") closeProviderModal();
+});
+
+// open/close modal
+function openProviderModal(){ providerUI.modal?.classList.remove("hidden"); }
+function closeProviderModal(){ providerUI.modal?.classList.add("hidden"); }
+
+let __fsProvidersInited = false;
+async function initProviderSelection() {
+  if (__fsProvidersInited) return;
+  __fsProvidersInited = true;
+
+  if (!providerUI.settingsCard) return; // HTML not present
+
+  // open from button OR clicking the row
+  providerUI.openBtn?.addEventListener("click", (e) => { e.stopPropagation(); openProviderModal(); });
+  providerUI.settingsCard?.addEventListener("click", (e) => {
+    if (e.target.closest("#openProviderModalBtn")) return;
+    openProviderModal();
+  });
+
+  providerUI.modalClose?.addEventListener("click", closeProviderModal);
+  providerUI.doneBtn?.addEventListener("click", closeProviderModal);
+
+  // close when clicking the dark backdrop
+  providerUI.modal?.addEventListener("click", (e) => {
+    if (e.target === providerUI.modal) closeProviderModal();
+  });
+
+  // click a provider: open site, toggle selection, persist
+  providerUI.grid?.addEventListener("click", async (e) => {
+    const card = e.target.closest(".provider-card");
+    if (!card) return;
+
+    const id = card.dataset.provider;
+    if (card.classList.contains("disabled") || DISABLED_PROVIDERS.has(id)) return;
+    const url = card.dataset.url;
+
+    const current = await providersGet();
+    const i = current.indexOf(id);
+    const isCurrentlySelected = i >= 0;
+
+    // toggle active state
+    if (isCurrentlySelected) {
+      current.splice(i, 1); // unselect
+    } else {
+      current.push(id); // select
+      // ✅ only open the URL when adding (selecting) a provider
+      try {
+        chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
+          if (tabs[0]) chrome.tabs.update(tabs[0].id, { url });
+        });
+      } catch {
+        window.location.href = url; // fallback if Chrome API unavailable
+      }
+    }
+
+    await providersSet(current);
+    hydrateProviders(current);
+  });
+
+  hydrateProviders(await providersGet());
+}
+
+// run after DOM ready to save providers
+document.addEventListener("DOMContentLoaded", initProviderSelection);
+
+/* --------------------------------------- */
 /* ----- Change Channel Dynamic Logic ---- */
 /* --------------------------------------- */
 
@@ -90,7 +217,7 @@ let dynamicEnabled = false; // flag for auto-switch logic
   // timers for dynamic switch variable creation
 let pendingDynTimeout = null; // set timeout
 let pendingDynTick = null; // set interval
-let pendingDynTarget = null; // { channel, teamAbbrev } -> proposed switch target
+let pendingDynTarget = null; // { channel, teamAbbrev, provider } -> proposed switch target
 
 // uses chrome.storage.sync so the setting values are saved between closing/opening app
 function saveDynamic(val){
@@ -295,14 +422,20 @@ async function loadRoster() {
       const pro  = el.dataset.pro || "";
       if (!live || !pro) return;
       const r = await sendMessage({ type: "watch-player-game", teamAbbrev: pro });
-      setMsg(r?.ok ? `Opening ${r.channel?.toUpperCase() || "channel"}…` : (r?.error || "Unable to open broadcast."), !!r?.ok, !r?.ok);
-  
+
       if (r?.ok) {
-        // SPEC: manual click turns OFF dynamic mode
+        const pretty = prettyProvider(r.provider);
         cancelPendingDynamic();
         saveDynamic(false);
         if (els.toggleDynamic) els.toggleDynamic.checked = false;
-        setMsg("Dynamic switching OFF (manual selection made).");
+        setMsg(`Opening ${pretty}. Dynamic switching is OFF until you re-enable it.`, true, false);
+      } else if (r?.code === "provider-blocked") {
+        const pretty = prettyProvider(r.provider);
+        setMsg(`This action uses ${pretty}, which isn't enabled. Turn it on in Settings - Connect TV Providers.`, false, true);
+        openConfig?.();
+        openProviderModal?.();
+      } else {
+        setMsg(r?.error || "Unable to open broadcast.", false, true);
       }
     });
   });
@@ -411,15 +544,19 @@ async function refreshRoster() {
       const best = pickBestPlayer(LAST_ROSTER);
       if (best && best.pro) {
         // Ask background to confirm the broadcast & provide scoreboard lines
-        const resp = await sendMessage({ type: "dynamic-propose", teamAbbrev: best.pro });
-        if (resp?.ok && resp.details) {
-          if (resp.details.alreadyOpen) {
-            setMsg(`Already on ${resp.details.channel?.toUpperCase() || "channel"} — no switch needed.`, true, false);
-          } else {
-            showDynamicSwitchCountdown(resp.details);
+          const resp = await sendMessage({ type: "dynamic-propose", teamAbbrev: best.pro });
+          const details = resp?.details;
+
+          if (details && details.allowed === false) {
+            const pretty = prettyProvider(details.provider);
+            setMsg(`Auto-switch blocked: enable ${pretty} in Settings → Connect TV Providers.`, false, true);
+            openConfig?.();
+            openProviderModal?.();
+            return;
           }
+          // ...otherwise continue to your existing showDynamicSwitchCountdown(details)
+          showDynamicSwitchCountdown(details);
         }
-      }
     }
   } catch (e) {
         console.warn("[FS/panel] refreshRoster → FAIL", e);
@@ -448,10 +585,13 @@ function showDynamicSwitchCountdown(details){
   cancelPendingDynamic();
 
   // pulls fields for mapping matchup with channel
-  const { channel, teamAbbrev, clock, period, scoreHome, scoreAway, meIsHome, oppAbbrev } = details;
-  pendingDynTarget = { channel, teamAbbrev };
+  const { channel, teamAbbrev, clock, period, scoreHome, scoreAway, meIsHome, oppAbbrev, provider } = details;
+  pendingDynTarget = { channel, teamAbbrev, provider: provider || "youtubetv" };
 
-  els.dynBroadcast.textContent = (channel || "unknown").toUpperCase();
+  const channelLabel = (channel || "unknown").toUpperCase();
+  const providerLabel = pendingDynTarget.provider ? `${prettyProvider(pendingDynTarget.provider)} (${channelLabel})` : channelLabel;
+
+  els.dynBroadcast.textContent = providerLabel;
   els.dynGameLine.textContent =
     `${meIsHome ? teamAbbrev : oppAbbrev} ` +
     `${meIsHome ? scoreHome : scoreAway}-${meIsHome ? scoreAway : scoreHome} ` +
@@ -473,7 +613,8 @@ function showDynamicSwitchCountdown(details){
   pendingDynTimeout = setTimeout(async ()=>{
     if (!dynamicEnabled || !pendingDynTarget) return;
     const r = await sendMessage({ type: "watch-player-game", teamAbbrev: pendingDynTarget.teamAbbrev });
-    setMsg(r?.ok ? `Opening ${pendingDynTarget.channel?.toUpperCase() || "channel"}…` : (r?.error || "Unable to open broadcast."), !!r?.ok, !r?.ok);
+    const pretty = prettyProvider(r?.provider || pendingDynTarget.provider);
+    setMsg(r?.ok ? `Opening ${pretty}.` : (r?.error || "Unable to open broadcast."), !!r?.ok, !r?.ok);
     cancelPendingDynamic();
   }, 5000);
 }
@@ -492,7 +633,8 @@ els.btnCloseDyn.addEventListener("click", cancelPendingDynamic);
 els.btnDynSwitchNow.addEventListener("click", async ()=>{
   if (!pendingDynTarget) return;
   const r = await sendMessage({ type: "watch-player-game", teamAbbrev: pendingDynTarget.teamAbbrev });
-  setMsg(r?.ok ? `Opening ${pendingDynTarget.channel?.toUpperCase() || "channel"}…` : (r?.error || "Unable to open broadcast."), !!r?.ok, !r?.ok);
+  const pretty = prettyProvider(r?.provider || pendingDynTarget.provider);
+  setMsg(r?.ok ? `Opening ${pretty}.` : (r?.error || "Unable to open broadcast."), !!r?.ok, !r?.ok);
   cancelPendingDynamic();
 });
 // refresh
