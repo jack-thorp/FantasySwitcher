@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Fantasy Switcher",
+  "name": "Benchwarmer",
   "version": "1.1.0",
   "description": "View Fantasy Team in Sidepanel w/ Dynamic Viewing",
   "permissions": ["sidePanel", "tabs", "cookies", "alarms", "storage", "scripting"],
@@ -14,7 +14,21 @@
   ],
   "background": { "service_worker": "background.js" },
   "side_panel": { "default_path": "sidepanel.html" },
-  "action": { "default_title": "Open Fantasy Switcher" },
+  "icons": {
+    "16": "images/Benchwarmer.png",
+    "32": "images/Benchwarmer.png",
+    "48": "images/Benchwarmer.png",
+    "128": "images/Benchwarmer.png"
+  },
+  "action": {
+    "default_title": "Open Benchwarmer",
+    "default_icon": {
+      "16": "images/Benchwarmer.png",
+      "32": "images/Benchwarmer.png",
+      "48": "images/Benchwarmer.png",
+      "128": "images/Benchwarmer.png"
+    }
+  },
   "web_accessible_resources": [
     {
       "resources": [

@@ -2,7 +2,7 @@
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Fantasy Switcher</title>
+  <title>Benchwarmer</title>
   <style>
     /* Base Information */
     :root { --border:#e6e6e6; --muted:#666; --chip:#f3f4f6; --on-color: #ffe58f;}
@@ -213,6 +213,12 @@
     .provider-card { border:2px solid transparent; border-radius:12px; padding:14px; background:var(--surface-2,#f6f7fb); cursor:pointer; transition:.15s border-color,.15s box-shadow,.05s transform; text-align:center; }
     .provider-card:hover { transform:translateY(-1px); box-shadow:0 4px 14px rgba(0,0,0,.08); }
     .provider-card.active { border-color:var(--accent,#4f46e5); box-shadow:0 0 0 4px rgba(79,70,229,.12); background:#fff; }
+    .provider-card.disabled {
+      cursor:not-allowed;
+      pointer-events:none;
+      opacity:.6;
+      position:relative;
+    }
     @media (max-width:520px){ .provider-grid { grid-template-columns:1fr; } }
     .btn.small { padding:6px 10px; border-radius:10px; }
 
@@ -231,6 +237,16 @@
       filter: none;
       opacity: 1;
     }
+    .provider-banner {
+      display:inline-block;
+      margin-top:8px;
+      padding:2px 10px;
+      font-size:11px;
+      font-weight:600;
+      color:#b45309;
+      background:#fef3c7;
+      border-radius:999px;
+    }
 
   </style>
 </head>
@@ -238,7 +254,7 @@
   <div class="wrap">
     <!-- Top Row -->
     <div class="topbar">
-      <div class="title">Fantasy Switcher</div>
+      <div class="title">Benchwarmer</div>
       <button id="btnSettings" class="icon-btn" aria-label="Open settings" title="Settings">
         <img src="https://marketplace.canva.com/kkFtU/MAEgSdkkFtU/1/tl/canva-gear-outline-icon-MAEgSdkkFtU.png"
              alt="Settings" width="15" height="15" style="object-fit:contain;" />
@@ -362,8 +378,9 @@
             <img class="provider-logo" src="images/tv-providers/primevideo.svg" alt="Prime Video" />
           </div>
 
-          <div class="provider-card" data-provider="directvstream" data-url="https://streamtv.directv.com/">
+          <div class="provider-card disabled" data-provider="directvstream" aria-disabled="true">
             <img class="provider-logo" src="images/tv-providers/directtvstream.svg" alt="DIRECTV STREAM" />
+            <div class="provider-banner">To Come Soon!</div>
           </div>
           
         </div>

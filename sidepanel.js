@@ -96,6 +96,7 @@ function sendMessage(payload){
 const FS_KEYS = {
   providers: "FS_providers" // array of provider strings (i.e., ["youtubetv","primevideo"])
 };
+const DISABLED_PROVIDERS = new Set(["directvstream"]);
 const providerUI = {
   settingsCard: document.getElementById("providerSettingsCard"),
   openBtn: document.getElementById("openProviderModalBtn"),
@@ -118,15 +119,17 @@ function hydrateProviders(list) {
   if (!providerUI.grid) return;
   providerUI.grid.querySelectorAll(".provider-card").forEach(card => {
     const id = card.dataset.provider;
-    card.classList.toggle("active", list.includes(id));
+    const isDisabled = card.classList.contains("disabled") || DISABLED_PROVIDERS.has(id);
+    card.classList.toggle("active", !isDisabled && list.includes(id));
   });
     // reflect count in settings row
     const desc = providerUI.settingsCard?.querySelector(".desc");
     if (desc) {
-      if (!list.length) {
+      const enabledList = list.filter(id => !DISABLED_PROVIDERS.has(id));
+      if (!enabledList.length) {
         desc.textContent = "Pick where we can switch you to live games.";
       } else {
-        const names = list.map(id =>
+        const names = enabledList.map(id =>
           id === "primevideo" ? "Prime Video" :
           id === "directvstream" ? "DIRECTV Stream" :
           "YouTube TV"
@@ -173,6 +176,7 @@ async function initProviderSelection() {
     if (!card) return;
 
     const id = card.dataset.provider;
+    if (card.classList.contains("disabled") || DISABLED_PROVIDERS.has(id)) return;
     const url = card.dataset.url;
 
     const current = await providersGet();
