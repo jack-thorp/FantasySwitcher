@@ -1,5 +1,5 @@
 # Benchwarmer
-Current Version: 1.1.0
+Current Version: 1.1.1
 
 Benchwarmer is a chrome side panel extension to display your live ESPN Fantasy Football matchup while switching back and forth between broadcasts (YoutTubeTV or Prime) w/ a single click. 
 
