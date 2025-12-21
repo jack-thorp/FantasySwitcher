@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Benchwarmer",
-  "version": "1.1.1",
+  "name": "Sideline Live",
+  "version": "1.1.2",
   "description": "View Fantasy Team in Sidepanel w/ Dynamic Viewing",
   "permissions": ["sidePanel", "tabs", "cookies", "alarms", "storage", "scripting"],
   "host_permissions": [
@@ -21,7 +21,7 @@
     "128": "images/Benchwarmer.png"
   },
   "action": {
-    "default_title": "Open Benchwarmer",
+    "default_title": "Open Sideline Live",
     "default_icon": {
       "16": "images/Benchwarmer.png",
       "32": "images/Benchwarmer.png",
