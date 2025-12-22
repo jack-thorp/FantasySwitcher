@@ -768,11 +768,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           // 1) League → week (parallelize draft)
           const draftPromise = getDraftJson(leagueId);
           const leagueJson  = await fetchJson(buildRosterUrl(leagueId));
-          const fflWeek = Number(
-            leagueJson?.status?.currentMatchupPeriod ??
-            leagueJson?.status?.currentScoringPeriod ??
-            leagueJson?.scoringPeriodId ?? 1
-          );
+          // Prefer the highest scoring period so two-week playoff matchups advance weeks correctly
+          const weekCandidates = [
+            leagueJson?.status?.currentMatchupPeriod,
+            leagueJson?.status?.currentScoringPeriod,
+            leagueJson?.status?.latestScoringPeriod,
+            leagueJson?.scoringPeriodId
+          ].map(Number).filter(Number.isFinite);
+          const fflWeek = weekCandidates.length ? Math.max(...weekCandidates) : 1;
       
           await ensureFantasyMaps(YEAR);
       
