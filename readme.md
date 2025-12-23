@@ -1,7 +1,7 @@
-# Benchwarmer
-Current Version: 1.1.3
+# Sideline Live
+Current Version: 1.1.4
 
-Benchwarmer is a chrome side panel extension to display your live ESPN Fantasy Football matchup while switching back and forth between broadcasts (YoutTubeTV or Prime) w/ a single click. 
+Sideline Live is a chrome side panel extension to display your live ESPN Fantasy Football matchup while switching back and forth between broadcasts (YoutTubeTV or Prime) w/ a single click. 
 
 ## Features:
 - Connects to your ESPN account w/ a click of a button!
