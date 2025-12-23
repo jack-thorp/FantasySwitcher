@@ -1,5 +1,8 @@
-# Sideline Live
-Current Version: 1.1.4
+<p align="center">
+  <img src="images/Sideline%20Live%20Full%20Logo.png" alt="Sideline Live" />
+  <br />
+  <strong>Current Version: 1.1.4</strong>
+</p>
 
 Sideline Live is a chrome side panel extension to display your live ESPN Fantasy Football matchup while switching back and forth between broadcasts (YoutTubeTV or Prime) w/ a single click. 
 
