@@ -1,1 +1,4 @@
 .DS_Store
+
+# Ignore local marketing assets
+marketing content/
