@@ -10,6 +10,7 @@ const getLeagueId = () => SELECTED?.leagueId ?? null;
 const els = {
   /* Team Selection Section */
   btnConnect: $("#btnConnect"), // "Connect to ESPN" button
+  connectHint: $("#connectHint"),
   teamSelect: $("#teamSelect"), // dropdown wrapper
   teamToggle: $("#teamToggle"), // dropdown toggle
   teamMenu: $("#teamMenu"), // dropdown options container
@@ -28,9 +29,13 @@ const els = {
     dynCountdown: $("#dynCountdown"), // countdown timer
     dynGameLine: $("#dynGameLine"), // matchup line
     dynClockLine: $("#dynClockLine"), // clock info
+    dynReason: $("#dynReason"),
     btnDynSwitchNow: $("#btnDynSwitchNow"), // Switch Now button
     btnDynCancel: $("#btnDynCancel"), // Cancel button
     toggleDynamic: document.querySelector("#toggleDynamic"), // On/Off toggle switch
+    dynamicStatus: $("#dynamicStatus"), // subtle top-bar indicator when automation is active
+    dynamicSettingDesc: $("#dynamicSettingDesc"),
+    feedbackLink: $("#feedbackLink"),
 
   /* Matchup Card */
   matchupCard: $("#matchupCard"),
@@ -59,9 +64,10 @@ const els = {
   msg: $("#msg")
 };
 
-let TEAM_LIST = []; // holds ESPN fantasy teams 
+let TEAM_LIST = []; // holds ESPN fantasy teams
 let SELECTED = null; // holds currently selected team
 let LAST_ROSTER = null; // holds most recent roster
+let LAST_LIVE_STATE = "pre"; // pre | in | post, from the NFL scoreboard cache
 
 // shows status message at the bottom of the panel
 function setMsg(text, ok=false, err=false) {
@@ -78,6 +84,40 @@ function prettyProvider(id) {
   }
 }
 
+function updateDynamicStatusUI() {
+  if (els.dynamicStatus) els.dynamicStatus.hidden = !dynamicEnabled;
+  if (els.dynamicSettingDesc) {
+    els.dynamicSettingDesc.textContent = dynamicEnabled
+      ? "On — following the most relevant live broadcast."
+      : "Follow the most relevant live broadcast automatically.";
+  }
+}
+
+function configureFeedbackLink() {
+  if (!els.feedbackLink) return;
+  const version = chrome.runtime.getManifest()?.version || "unknown";
+  const subject = "Sideline Cast — Feedback / Bug Report";
+  const body = [
+    "Hi Jack,",
+    "",
+    "I'd like to share the following feedback or bug report:",
+    "",
+    "What happened / idea:",
+    "",
+    "",
+    "What I expected:",
+    "",
+    "",
+    "Anything else that might help:",
+    "",
+    "",
+    `Sideline Cast version: ${version}`,
+    `Browser: ${navigator.userAgent}`
+  ].join("\n");
+
+  els.feedbackLink.href = `mailto:support@sidelinecast.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
 // function to communicate between sidepanel.js and background.js
 function sendMessage(payload){
   return new Promise((resolve)=>{
@@ -90,11 +130,54 @@ function sendMessage(payload){
     });
   });
 }
+
+// Treat all ESPN/user-provided URLs and text as untrusted input before rendering.
+function safeHttpsUrl(value) {
+  if (!value) return "";
+  try {
+    const url = new URL(String(value));
+    return url.protocol === "https:" ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function setSafeImage(img, value, { fallback = "" } = {}) {
+  if (!img) return;
+  const safe = safeHttpsUrl(value);
+  const safeFallback = safeHttpsUrl(fallback);
+
+  if (safe) {
+    img.src = safe;
+    img.style.display = "";
+  } else if (safeFallback) {
+    img.src = safeFallback;
+    img.style.display = "";
+  } else {
+    img.removeAttribute("src");
+    img.style.display = "none";
+  }
+}
+
+function setSafeLink(anchor, value) {
+  if (!anchor) return;
+  const safe = safeHttpsUrl(value);
+  if (safe) {
+    anchor.href = safe;
+    anchor.style.display = "";
+    anchor.removeAttribute("aria-disabled");
+  } else {
+    anchor.removeAttribute("href");
+    anchor.style.display = "none";
+    anchor.setAttribute("aria-disabled", "true");
+  }
+}
 /* --------------------------------------- */
 /* ---------- Connect TV Providers ------- */
 /* --------------------------------------- */
 const FS_KEYS = {
-  providers: "FS_providers" // array of provider strings (i.e., ["youtubetv","primevideo"])
+  providers: "FS_providers", // array of provider strings (i.e., ["youtubetv","primevideo"])
+  selectedTeam: "FS_selectedFantasyTeam"
 };
 const DISABLED_PROVIDERS = new Set(["directvstream"]);
 const providerUI = {
@@ -120,7 +203,9 @@ function hydrateProviders(list) {
   providerUI.grid.querySelectorAll(".provider-card").forEach(card => {
     const id = card.dataset.provider;
     const isDisabled = card.classList.contains("disabled") || DISABLED_PROVIDERS.has(id);
-    card.classList.toggle("active", !isDisabled && list.includes(id));
+    const isActive = !isDisabled && list.includes(id);
+    card.classList.toggle("active", isActive);
+    if (!isDisabled) card.setAttribute("aria-pressed", isActive ? "true" : "false");
   });
     // reflect count in settings row
     const desc = providerUI.settingsCard?.querySelector(".desc");
@@ -145,8 +230,14 @@ document.getElementById("providerModal")?.addEventListener("click", (e) => {
 });
 
 // open/close modal
-function openProviderModal(){ providerUI.modal?.classList.remove("hidden"); }
-function closeProviderModal(){ providerUI.modal?.classList.add("hidden"); }
+function openProviderModal(){
+  providerUI.modal?.classList.remove("hidden");
+  providerUI.modal?.setAttribute("aria-hidden", "false");
+}
+function closeProviderModal(){
+  providerUI.modal?.classList.add("hidden");
+  providerUI.modal?.setAttribute("aria-hidden", "true");
+}
 
 let __fsProvidersInited = false;
 async function initProviderSelection() {
@@ -167,7 +258,7 @@ async function initProviderSelection() {
 
   // close when clicking the dark backdrop
   providerUI.modal?.addEventListener("click", (e) => {
-    if (e.target === providerUI.modal) closeProviderModal();
+    if (e.target === providerUI.modal || e.target.classList?.contains("modal-backdrop")) closeProviderModal();
   });
 
   // click a provider: open site, toggle selection, persist
@@ -202,6 +293,14 @@ async function initProviderSelection() {
     hydrateProviders(current);
   });
 
+  providerUI.grid?.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const card = e.target.closest(".provider-card");
+    if (!card || card.classList.contains("disabled") || DISABLED_PROVIDERS.has(card.dataset.provider)) return;
+    e.preventDefault();
+    card.click();
+  });
+
   hydrateProviders(await providersGet());
 }
 
@@ -213,6 +312,7 @@ document.addEventListener("DOMContentLoaded", initProviderSelection);
 /* --------------------------------------- */
 
 let dynamicEnabled = false; // flag for auto-switch logic
+let dynamicNeedsInitialEvaluation = false; // run once as soon as settings closes after enabling
 
   // timers for dynamic switch variable creation
 let pendingDynTimeout = null; // set timeout
@@ -222,6 +322,7 @@ let pendingDynTarget = null; // { channel, teamAbbrev, provider } -> proposed sw
 // uses chrome.storage.sync so the setting values are saved between closing/opening app
 function saveDynamic(val){
   dynamicEnabled = !!val;
+  updateDynamicStatusUI();
   chrome.storage.sync.set({ FS_dynamicSwitch: dynamicEnabled });
 }
 
@@ -244,68 +345,161 @@ const isConfigOpen = () => !els.configModal.classList.contains("hidden");
 /* -------------------------------------------- */
 /* ----- Connect to ESPN and Populate Team ---- */
 /* -------------------------------------------- */
-els.btnConnect.addEventListener("click", async () => {
-  setMsg("Connecting to ESPN…");
-  const resp = await sendMessage({ type: "connect-and-list-teams" });
-
-  // handle if we don't have espn auth cookies in browser...
-  if (!resp?.ok) {
-    if (resp?.needsLogin) { setMsg(resp.error || "Please sign in on ESPN, then click again.", false, true); return; }
-    setMsg(resp?.error || "Failed to connect.", false, true);
-    return;
-  }
-
-  // on success: hold team list (fyi:currently hardcoding in '2025')
-  TEAM_LIST = (resp.teams || []).slice().sort((a,b)=>a.teamName.localeCompare(b.teamName));
-  if (!TEAM_LIST.length) { setMsg("No active 2025 teams found.", false, true); return; }
-
-  // switches 'Connect' button to Team Selection
-  els.btnConnect.style.display = "none";
-  els.teamSelect.style.display = "";
-  renderTeamMenu(TEAM_LIST);
-  setMsg("Teams Connected! WaHoo!", true, false);
-});
-
-// handle team selections
-function renderTeamMenu(teams){
-  els.teamMenu.innerHTML = "";
-  for (const t of teams) {
-    // add div for team row
-    const row = document.createElement("div");
-    row.className = "option";
-    row.dataset.value = `${t.leagueId}:${t.teamId}`;
-    // render team name and logo
-    row.innerHTML = `
-      <img src="${t.logoUrl || ""}" alt="" ${t.logoUrl ? "" : 'style="display:none"'} />
-      <div>${t.teamName}</div>
-    `;
-
-    // on team selection: update page
-    row.addEventListener("click", async () => {
-      SELECTED = t;
-      if (t.logoUrl) { els.teamLogo.src = t.logoUrl; els.teamLogo.style.display = ""; }
-      else { els.teamLogo.style.display = "none"; }
-      els.teamLabel.textContent = t.teamName;
-      els.teamLabel.classList.remove("muted");
-      els.teamSelect.classList.remove("open");
-      setMsg(`Selected: ${t.teamName}`, true, false);
-      // updates links
-      els.linkLeague.href = t.leagueUrl || "#";
-      els.linkTeam.href   = t.teamUrl   || "#";
-      // pull roster and matchups
-      await Promise.all([loadMatchup(), loadRoster()]);
+function savedTeamGet() {
+  return new Promise(resolve => {
+    chrome.storage.sync.get({ [FS_KEYS.selectedTeam]: null }, data => {
+      resolve(data[FS_KEYS.selectedTeam] || null);
     });
-    els.teamMenu.appendChild(row);
-  }
+  });
 }
 
+function savedTeamSet(team) {
+  if (!team) return Promise.resolve();
+  return chrome.storage.sync.set({
+    [FS_KEYS.selectedTeam]: {
+      leagueId: String(team.leagueId),
+      teamId: String(team.teamId)
+    }
+  });
+}
+
+function showConnectedTeams(teams) {
+  TEAM_LIST = (teams || []).slice().sort((a,b) => String(a?.teamName || "").localeCompare(String(b?.teamName || "")));
+  if (!TEAM_LIST.length) return false;
+
+  els.btnConnect.style.display = "none";
+  if (els.connectHint) els.connectHint.style.display = "none";
+  els.teamSelect.style.display = "";
+  renderTeamMenu(TEAM_LIST);
+  return true;
+}
+
+async function selectFantasyTeam(team, { persist = true, announce = true } = {}) {
+  if (!team) return;
+
+  SELECTED = team;
+  if (persist) await savedTeamSet(team);
+
+  setSafeImage(els.teamLogo, team.logoUrl);
+
+  els.teamLabel.textContent = String(team.teamName || "Fantasy Team");
+  els.teamLabel.classList.remove("muted");
+  els.teamSelect.classList.remove("open");
+  els.teamToggle.setAttribute("aria-expanded", "false");
+  setSafeLink(els.linkLeague, team.leagueUrl);
+  setSafeLink(els.linkTeam, team.teamUrl);
+
+  if (announce) setMsg(`Selected: ${team.teamName}`, true, false);
+
+  await Promise.all([loadMatchup(), loadRoster()]);
+  lastFullDataRefreshAt = Date.now();
+  scheduleAdaptivePoll();
+}
+
+async function connectEspn({ automatic = false } = {}) {
+  if (!automatic) setMsg("Connecting to ESPN…");
+
+  const resp = await sendMessage({
+    type: "connect-and-list-teams",
+    // Automatic restore should never navigate the user's current browser tab.
+    navigateOnLogin: !automatic
+  });
+
+  if (!resp?.ok) {
+    if (!automatic) {
+      if (resp?.needsLogin) {
+        setMsg(resp.error || "Please sign in on ESPN, then click again.", false, true);
+      } else {
+        setMsg(resp?.error || "Failed to connect.", false, true);
+      }
+    }
+    return false;
+  }
+
+  if (!showConnectedTeams(resp.teams)) {
+    if (!automatic) setMsg("No active fantasy teams found.", false, true);
+    return false;
+  }
+
+  if (automatic) {
+    const saved = await savedTeamGet();
+    if (saved) {
+      const match = TEAM_LIST.find(t =>
+        String(t.leagueId) === String(saved.leagueId) &&
+        String(t.teamId) === String(saved.teamId)
+      );
+      if (match) {
+        await selectFantasyTeam(match, { persist: false, announce: false });
+        setMsg("");
+        return true;
+      }
+    }
+
+    // Auth is valid, but there is no saved team yet. Just show the picker.
+    setMsg("");
+    return true;
+  }
+
+  setMsg("ESPN connected.", true, false);
+  return true;
+}
+
+els.btnConnect.addEventListener("click", () => connectEspn({ automatic: false }));
+
+// handle team selections
+function renderTeamMenu(teams) {
+  els.teamMenu.replaceChildren();
+  const fragment = document.createDocumentFragment();
+
+  for (const t of teams) {
+    const row = document.createElement("div");
+    row.className = "option";
+    row.setAttribute("role", "option");
+    row.tabIndex = 0;
+    row.dataset.value = `${t.leagueId}:${t.teamId}`;
+
+    const logo = document.createElement("img");
+    logo.alt = "";
+    setSafeImage(logo, t.logoUrl);
+
+    const name = document.createElement("div");
+    name.textContent = String(t.teamName || "Fantasy Team");
+
+    row.append(logo, name);
+    row.addEventListener("click", () => selectFantasyTeam(t));
+    row.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        selectFantasyTeam(t);
+      }
+    });
+    fragment.appendChild(row);
+  }
+
+  els.teamMenu.appendChild(fragment);
+}
+
+// Attempt a silent restore whenever the side panel opens.
+document.addEventListener("DOMContentLoaded", () => connectEspn({ automatic: true }));
+
 // Toggle Team Selection Menu Open/Close
-els.teamToggle.addEventListener("click", () => {
-  els.teamSelect.classList.toggle("open");
+function toggleTeamSelect() {
+  const open = els.teamSelect.classList.toggle("open");
+  els.teamToggle.setAttribute("aria-expanded", open ? "true" : "false");
+}
+els.teamToggle.addEventListener("click", toggleTeamSelect);
+els.teamToggle.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    toggleTeamSelect();
+  }
 });
 document.addEventListener("click", (e) => {
   const inside = e.composedPath().includes(els.teamSelect);
-  if (!inside) els.teamSelect.classList.remove("open");
+  if (!inside) {
+    els.teamSelect.classList.remove("open");
+    els.teamToggle.setAttribute("aria-expanded", "false");
+  }
 });
 
 /* -------------------------------------------- */
@@ -336,8 +530,8 @@ async function loadMatchup() {
   els.meName.textContent  = M.my.name;
   els.oppName.textContent = M.opp.name;
   // Team Logos
-  if (M.my.logo) {els.meLogo.src = M.my.logo; els.meLogo.style.display = ""; } else {els.meLogo.style.display  = "none";}
-  if (M.opp.logo) {els.oppLogo.src = M.opp.logo; els.oppLogo.style.display = "";} else {els.oppLogo.style.display = "none";}
+  setSafeImage(els.meLogo, M.my.logo);
+  setSafeImage(els.oppLogo, M.opp.logo);
 
   // Scores / Proj
   els.meScore.textContent = (M.my.score ?? 0).toFixed(1);
@@ -367,39 +561,159 @@ async function loadMatchup() {
 // fallback Image for when we don't have headshot for player
 const NOMUG = "https://a.espncdn.com/combiner/i?img=/games/lm-static/ffl/images/nomug.png";
 
-function rowHtml(p, dim=false) {
-  const hasActual = (p.points.actual !== null && p.points.actual !== undefined);
-  const val = hasActual ? p.points.actual.toFixed(1) :
-              (p.points.proj != null ? p.points.proj.toFixed(1) + " (proj)" : "—");
-  const cls = hasActual ? "score-played" : "score-notplayed";
-  const game = p.game || "";
-  const subLeft = [p.pro, game].filter(Boolean).join(" • ");
+function playerRowKey(p) {
+  if (p?.playerId != null) return String(p.playerId);
+  return [p?.slotId ?? p?.slot ?? "", p?.pro ?? "", p?.name ?? ""].join(":");
+}
 
-  // add on-field div stuff
-  const rowClass =
-    `player${p.isRedZone ? " rz" : ""}${p.isOnField ? " on" : ""}${dim ? " dim" : ""}${p.isLive ? " live" : ""}`;
+function createRosterRow(p, dim = false) {
+  const actual = p?.points?.actual;
+  const projected = p?.points?.proj;
+  const hasActual = actual !== null && actual !== undefined;
+  const value = hasActual
+    ? Number(actual).toFixed(1)
+    : (projected != null ? `${Number(projected).toFixed(1)} (proj)` : "—");
 
-  return `
-    <div class="${rowClass}" data-pro="${p.pro}" data-live="${p.isLive ? 1 : 0}">
-      <img class="avatar" src="${p.headshot}" onerror="this.onerror=null;this.src='${NOMUG}'">
-      <div class="p-main">
-        <div class="p-top">
-          <span class="chip">${p.slot}</span>
-          <span>${p.name}</span>
-        </div>
-        <div class="p-sub">${subLeft}</div>
-      </div>
-      <div class="pts ${cls}">${val}</div>
-    </div>
-  `;
+  const row = document.createElement("div");
+  row.classList.add("player");
+  if (p?.isRedZone) row.classList.add("rz");
+  if (p?.isOnField) row.classList.add("on");
+  if (dim) row.classList.add("dim");
+  if (p?.isLive) row.classList.add("live");
+  row.dataset.rowKey = playerRowKey(p);
+  row.dataset.pro = String(p?.pro || "");
+  row.dataset.live = p?.isLive ? "1" : "0";
+
+  const avatar = document.createElement("img");
+  avatar.className = "avatar";
+  avatar.alt = "";
+  setSafeImage(avatar, p?.headshot, { fallback: NOMUG });
+  avatar.addEventListener("error", () => {
+    if (avatar.src !== NOMUG) avatar.src = NOMUG;
+  }, { once: true });
+
+  const main = document.createElement("div");
+  main.className = "p-main";
+
+  const top = document.createElement("div");
+  top.className = "p-top";
+
+  const chip = document.createElement("span");
+  chip.className = "chip";
+  chip.textContent = String(p?.slot || "");
+
+  const name = document.createElement("span");
+  name.textContent = String(p?.name || "Unknown");
+
+  top.append(chip, name);
+
+  const sub = document.createElement("div");
+  sub.className = "p-sub";
+  sub.textContent = [p?.pro, p?.game].filter(Boolean).join(" • ");
+
+  main.append(top, sub);
+
+  const points = document.createElement("div");
+  points.className = `pts ${hasActual ? "score-played" : "score-notplayed"}`;
+  points.textContent = value;
+
+  row.append(avatar, main, points);
+  return row;
+}
+
+function renderRosterRows(container, players, dim = false) {
+  const fragment = document.createDocumentFragment();
+  for (const player of (players || [])) {
+    fragment.appendChild(createRosterRow(player, dim));
+  }
+  container.replaceChildren(fragment);
+}
+
+async function handleRosterPlayerClick(e) {
+  const el = e.target.closest(".player");
+  if (!el || el.dataset.live !== "1") return;
+
+  const pro = el.dataset.pro || "";
+  if (!pro) return;
+
+  const r = await sendMessage({ type: "watch-player-game", teamAbbrev: pro });
+
+  if (r?.ok) {
+    const pretty = prettyProvider(r.provider);
+    const channel = r.channelLabel || (r.channel ? String(r.channel).toUpperCase() : "");
+    cancelPendingDynamic();
+    dynamicNeedsInitialEvaluation = false;
+    QUEUED_DYN = null;
+    saveDynamic(false);
+    if (els.toggleDynamic) els.toggleDynamic.checked = false;
+    const destination = channel ? `${pretty} (${channel})` : pretty;
+    const message = r.notice
+      ? `${r.notice} Dynamic switching is OFF until you re-enable it.`
+      : `Opening ${destination}. Dynamic switching is OFF until you re-enable it.`;
+    setMsg(message, true, false);
+  } else if (r?.code === "provider-blocked") {
+    const pretty = prettyProvider(r.provider);
+    setMsg(`This action uses ${pretty}, which isn't enabled. Turn it on in Settings - Connect TV Providers.`, false, true);
+    openConfig?.();
+    openProviderModal?.();
+  } else {
+    setMsg(r?.error || "Unable to open broadcast.", false, true);
+  }
+}
+
+els.starters.addEventListener("click", handleRosterPlayerClick);
+els.bench.addEventListener("click", handleRosterPlayerClick);
+
+function applyScoreboardSnapshot(snapshot) {
+  if (!snapshot) return;
+  LAST_LIVE_STATE = snapshot.state || LAST_LIVE_STATE;
+  if (!LAST_ROSTER || !snapshot.teams) return;
+
+  const rosterRows = [
+    ...(LAST_ROSTER.starters || []),
+    ...(LAST_ROSTER.bench || [])
+  ];
+
+  const domRows = new Map(
+    [...document.querySelectorAll(".player[data-row-key]")]
+      .map(el => [String(el.dataset.rowKey || ""), el])
+  );
+
+  for (const p of rosterRows) {
+    const board = snapshot.teams[p.pro];
+    if (!board) continue;
+
+    const isLive = board.state === "in";
+    const isDst = p.pos === "D/ST" || p.slot === "D/ST";
+    const possession = board.possAbbrev || "";
+
+    p.game = board.game || p.game;
+    p.isLive = isLive;
+    p.isRedZone = !!(isLive && board.isRedZone && possession === p.pro);
+    p.isOnField = !!(isLive && possession &&
+      ((isDst && possession !== p.pro) || (!isDst && possession === p.pro)));
+
+    const el = domRows.get(playerRowKey(p));
+    if (!el) continue;
+
+    el.dataset.live = p.isLive ? "1" : "0";
+    el.classList.toggle("live", p.isLive);
+    el.classList.toggle("rz", p.isRedZone);
+    el.classList.toggle("on", p.isOnField);
+
+    const sub = el.querySelector(".p-sub");
+    if (sub) sub.textContent = [p.pro, p.game].filter(Boolean).join(" • ");
+  }
 }
 
 // fetches roster
 async function loadRoster() {
-  // clear UI temporarily
-  els.starters.innerHTML = "";
-  els.bench.innerHTML = "";
-  if (!SELECTED) return;
+  // Keep the last good roster visible while a refresh is in flight.
+  if (!SELECTED) {
+    els.starters.replaceChildren();
+    els.bench.replaceChildren();
+    return;
+  }
 
   // ask background.js for roster
   const resp = await sendMessage({ type: "fetch-roster", leagueId: SELECTED.leagueId, teamId: SELECTED.teamId });
@@ -411,35 +725,10 @@ async function loadRoster() {
   // render rows
   const R = resp.roster;
   LAST_ROSTER = R;
+  LAST_LIVE_STATE = resp.liveState || LAST_LIVE_STATE;
   // render starters + bench
-  els.starters.innerHTML = R.starters.map(p => rowHtml(p, false)).join("");
-  els.bench.innerHTML    = R.bench.map(p => rowHtml(p, true)).join("");
-
-  // on click of player, switch to broadcast
-  [...document.querySelectorAll("#starters .player.live, #bench .player.live")].forEach(el => {
-    el.addEventListener("click", async () => {
-      const live = el.dataset.live === "1";
-      const pro  = el.dataset.pro || "";
-      if (!live || !pro) return;
-      const r = await sendMessage({ type: "watch-player-game", teamAbbrev: pro });
-
-      if (r?.ok) {
-        const pretty = prettyProvider(r.provider);
-        cancelPendingDynamic();
-        saveDynamic(false);
-        if (els.toggleDynamic) els.toggleDynamic.checked = false;
-        setMsg(`Opening ${pretty}. Dynamic switching is OFF until you re-enable it.`, true, false);
-      } else if (r?.code === "provider-blocked") {
-        const pretty = prettyProvider(r.provider);
-        setMsg(`This action uses ${pretty}, which isn't enabled. Turn it on in Settings - Connect TV Providers.`, false, true);
-        openConfig?.();
-        openProviderModal?.();
-      } else {
-        setMsg(r?.error || "Unable to open broadcast.", false, true);
-      }
-    });
-  });
-  
+  renderRosterRows(els.starters, R.starters, false);
+  renderRosterRows(els.bench, R.bench, true);
 
   // calculate starter total
   let total = 0;
@@ -468,37 +757,71 @@ function openConfig() {
 function closeConfig() {
   els.configModal.classList.add("hidden");
   els.configModal.setAttribute("aria-hidden", "true");
-  // If a dynamic switch was queued while settings was open, run it now!
+
+  // If a refresh already found a target while Settings was open, show it now.
   if (dynamicEnabled && QUEUED_DYN) {
-    const d = QUEUED_DYN; QUEUED_DYN = null;
+    const d = QUEUED_DYN;
+    QUEUED_DYN = null;
+    dynamicNeedsInitialEvaluation = false;
     showDynamicSwitchCountdown(d);
+    return;
+  }
+
+  // Enabling Dynamic Switching is an intentional action. Evaluate immediately
+  // after the user closes Settings rather than waiting for the next poll cycle.
+  if (dynamicEnabled && dynamicNeedsInitialEvaluation) {
+    dynamicNeedsInitialEvaluation = false;
+    void evaluateDynamicSwitch();
   }
 }
 // adding click listeners to settings modal
 els.btnSettings.addEventListener("click", openConfig);
 els.btnCloseConfig.addEventListener("click", closeConfig);
 els.configBackdrop.addEventListener("click", closeConfig);
-document.addEventListener("keydown", (e)=>{ if (e.key === "Escape") closeConfig(); });
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (providerUI.modal && !providerUI.modal.classList.contains("hidden")) {
+    closeProviderModal();
+    return;
+  }
+  if (els.dynModal && !els.dynModal.classList.contains("hidden")) {
+    cancelPendingDynamic();
+    return;
+  }
+  if (isConfigOpen()) closeConfig();
+});
 
 //connects to background.js to get the scoreboard and update it
 const port = chrome.runtime.connect({ name: "fs-live" });
 port.onMessage.addListener((msg) => {
-  if (msg?.type === "scoreboard:update") {
-    scheduleRefreshRoster();
+  if (msg?.type === "scoreboard:update" && msg.snapshot) {
+    applyScoreboardSnapshot(msg.snapshot);
   }
 });
 // updates dynamic viewing toggle
 chrome.storage.sync.get({ FS_dynamicSwitch: false }, ({ FS_dynamicSwitch }) => {
   dynamicEnabled = !!FS_dynamicSwitch;
   if (els.toggleDynamic) els.toggleDynamic.checked = dynamicEnabled;
+  updateDynamicStatusUI();
 });
+configureFeedbackLink();
+
 // captures toggle change on dynamic viewing and shows message
 if (els.toggleDynamic){
   els.toggleDynamic.addEventListener("change", (e)=>{
     const on = !!e.target.checked;
+    const wasOn = dynamicEnabled;
     saveDynamic(on);
-    setMsg(on ? "Dynamic switching ON" : "Dynamic switching OFF", on, !on);
-    if (!on) cancelPendingDynamic();
+    setMsg(on ? "Dynamic switching is on." : "Dynamic switching is off.", on, false);
+
+    if (on && !wasOn) {
+      // Wait until Settings closes so the countdown never competes with this panel.
+      dynamicNeedsInitialEvaluation = true;
+    } else if (!on) {
+      dynamicNeedsInitialEvaluation = false;
+      QUEUED_DYN = null;
+      cancelPendingDynamic();
+    }
   });
 }
 
@@ -522,11 +845,105 @@ function pickBestPlayer(roster){
   return live[0] || null;
 }
 
+async function evaluateDynamicSwitch() {
+  if (!dynamicEnabled) return;
+
+  const best = pickBestPlayer(LAST_ROSTER);
+
+  // The background may override this fantasy-player preference when exactly one
+  // NFL game is live, so null is a valid proposal input.
+  const resp = await sendMessage({
+    type: "dynamic-propose",
+    teamAbbrev: best?.pro || null
+  });
+
+  const details = resp?.details;
+
+  // No eligible live target is a normal state (pregame, between slates, etc.).
+  // Keep it quiet and let the next live refresh reevaluate.
+  if (!details) return;
+
+  if (details.allowed === false) {
+    if (details.reason === "channel-route-unconfigured") {
+      setMsg(`Auto-switch skipped: no direct route is configured for ${details.channelLabel || details.channel || "this broadcast"}.`, false, true);
+      return;
+    }
+    const pretty = prettyProvider(details.provider);
+    setMsg(`Auto-switch blocked: enable ${pretty} in Settings → TV providers.`, false, true);
+    openConfig?.();
+    openProviderModal?.();
+    return;
+  }
+
+  // If we're already watching the destination, stay out of the user's way.
+  if (details.alreadyOpen) {
+    cancelPendingDynamic();
+    return;
+  }
+
+  showDynamicSwitchCountdown(details);
+}
+
 const REFRESH_MIN_GAP = 10000;
 let lastRefreshAt = 0;
+let lastFullDataRefreshAt = 0;
+let adaptivePollTimer = null;
+let adaptivePollBusy = false;
 
-// used in case error in call, it refreshes
-setInterval(scheduleRefreshRoster, 60000);
+const SCOREBOARD_POLL_MS = Object.freeze({
+  in: 15000,
+  pre: 60000,
+  post: 180000
+});
+
+const FULL_DATA_REFRESH_MS = Object.freeze({
+  in: 30000,
+  pre: 60000,
+  post: 180000
+});
+
+function cadenceFor(table, state = LAST_LIVE_STATE) {
+  return table[state] || table.pre;
+}
+
+function scheduleAdaptivePoll(delayMs = null) {
+  if (adaptivePollTimer) clearTimeout(adaptivePollTimer);
+  adaptivePollTimer = null;
+  if (!SELECTED) return;
+
+  const delay = delayMs ?? cadenceFor(SCOREBOARD_POLL_MS);
+  adaptivePollTimer = setTimeout(runAdaptivePoll, delay);
+}
+
+async function runAdaptivePoll() {
+  if (!SELECTED) return;
+  if (adaptivePollBusy) {
+    scheduleAdaptivePoll();
+    return;
+  }
+
+  adaptivePollBusy = true;
+  try {
+    // Fast path: NFL scoreboard only. This updates clock/possession/red-zone state
+    // without re-fetching the entire fantasy roster every 15 seconds.
+    const resp = await sendMessage({ type: "refresh-scoreboard" });
+    if (resp?.ok && resp.snapshot) {
+      applyScoreboardSnapshot(resp.snapshot);
+    }
+
+    // Slower path: refresh fantasy points, matchup score, projections, etc.
+    const fullEvery = cadenceFor(FULL_DATA_REFRESH_MS);
+    if ((Date.now() - lastFullDataRefreshAt) >= fullEvery) {
+      await refreshRoster();
+      lastFullDataRefreshAt = Date.now();
+    }
+  } catch (e) {
+    console.warn("[FS/panel] adaptive poll failed", e);
+  } finally {
+    adaptivePollBusy = false;
+    scheduleAdaptivePoll();
+  }
+}
 
 // refreshes roster
 async function refreshRoster() {
@@ -538,25 +955,11 @@ async function refreshRoster() {
   try {
     // fetach both roster and matchups
     await Promise.all([loadMatchup(), loadRoster()]);
+    lastFullDataRefreshAt = Date.now();
     console.log("[FS/panel] refreshRoster → OK");
 
-    if (dynamicEnabled && LAST_ROSTER) {
-      const best = pickBestPlayer(LAST_ROSTER);
-      if (best && best.pro) {
-        // Ask background to confirm the broadcast & provide scoreboard lines
-          const resp = await sendMessage({ type: "dynamic-propose", teamAbbrev: best.pro });
-          const details = resp?.details;
-
-          if (details && details.allowed === false) {
-            const pretty = prettyProvider(details.provider);
-            setMsg(`Auto-switch blocked: enable ${pretty} in Settings → Connect TV Providers.`, false, true);
-            openConfig?.();
-            openProviderModal?.();
-            return;
-          }
-          // ...otherwise continue to your existing showDynamicSwitchCountdown(details)
-          showDynamicSwitchCountdown(details);
-        }
+    if (dynamicEnabled) {
+      await evaluateDynamicSwitch();
     }
   } catch (e) {
         console.warn("[FS/panel] refreshRoster → FAIL", e);
@@ -578,20 +981,30 @@ async function refreshRoster() {
 
 // what actually drives the dynamic switching logic
 function showDynamicSwitchCountdown(details){
-  // If settings is open, queue it and show after close
+  // If settings is open, queue it and show after close.
   if (isConfigOpen()) { QUEUED_DYN = details; return; }
 
-  // Don’t stack popups! Rfresh the existing one if still counting
+  const nextProvider = details?.provider || "youtubetv";
+  const sameDestination = pendingDynTarget &&
+    pendingDynTarget.channel === details?.channel &&
+    pendingDynTarget.provider === nextProvider &&
+    !els.dynModal.classList.contains("hidden");
+
+  // A refresh can rediscover the same destination while the countdown is already
+  // running. Keep the existing countdown instead of jumping it back to five.
+  if (sameDestination) return;
+
   cancelPendingDynamic();
 
   // pulls fields for mapping matchup with channel
-  const { channel, teamAbbrev, clock, period, scoreHome, scoreAway, meIsHome, oppAbbrev, provider } = details;
+  const { channel, channelLabel: resolvedChannelLabel, teamAbbrev, clock, period, scoreHome, scoreAway, meIsHome, oppAbbrev, provider, singleLiveGame } = details;
   pendingDynTarget = { channel, teamAbbrev, provider: provider || "youtubetv" };
 
-  const channelLabel = (channel || "unknown").toUpperCase();
+  const channelLabel = resolvedChannelLabel || (channel || "unknown").toUpperCase();
   const providerLabel = pendingDynTarget.provider ? `${prettyProvider(pendingDynTarget.provider)} (${channelLabel})` : channelLabel;
 
   els.dynBroadcast.textContent = providerLabel;
+  if (els.dynReason) els.dynReason.textContent = singleLiveGame ? "Only game live" : "Auto switch";
   els.dynGameLine.textContent =
     `${meIsHome ? teamAbbrev : oppAbbrev} ` +
     `${meIsHome ? scoreHome : scoreAway}-${meIsHome ? scoreAway : scoreHome} ` +
@@ -614,7 +1027,9 @@ function showDynamicSwitchCountdown(details){
     if (!dynamicEnabled || !pendingDynTarget) return;
     const r = await sendMessage({ type: "watch-player-game", teamAbbrev: pendingDynTarget.teamAbbrev });
     const pretty = prettyProvider(r?.provider || pendingDynTarget.provider);
-    setMsg(r?.ok ? `Opening ${pretty}.` : (r?.error || "Unable to open broadcast."), !!r?.ok, !r?.ok);
+    const channel = r?.channelLabel || (r?.channel ? String(r.channel).toUpperCase() : "");
+    const destination = channel ? `${pretty} (${channel})` : pretty;
+    setMsg(r?.ok ? `Opening ${destination}.` : (r?.error || "Unable to open broadcast."), !!r?.ok, !r?.ok);
     cancelPendingDynamic();
   }, 5000);
 }
@@ -623,12 +1038,17 @@ function showDynamicSwitchCountdown(details){
 // on click, cancel pending tv switch and turn off dynamic viewing setting
 els.btnDynCancel.addEventListener("click", () => {
   cancelPendingDynamic();
+  dynamicNeedsInitialEvaluation = false;
+  QUEUED_DYN = null;
   saveDynamic(false);
   if (els.toggleDynamic) els.toggleDynamic.checked = false;
-    setMsg("Dynamic switching OFF (canceled).");
+    setMsg("Dynamic switching is off.");
 });
 // cancel pending switch
-els.btnCloseDyn.addEventListener("click", cancelPendingDynamic);
+els.btnCloseDyn.addEventListener("click", () => {
+  cancelPendingDynamic();
+  setMsg("Skipped this switch. Dynamic switching stays on.");
+});
 // open channel dynamically
 els.btnDynSwitchNow.addEventListener("click", async ()=>{
   if (!pendingDynTarget) return;

@@ -1,42 +1,44 @@
 {
   "manifest_version": 3,
-  "name": "Sideline Live",
-  "version": "1.1.4",
-  "description": "View Fantasy Team in Sidepanel w/ Dynamic Viewing",
-  "permissions": ["sidePanel", "tabs", "cookies", "alarms", "storage", "scripting"],
-  "host_permissions": [
-    "*://*.espn.com/*",
-    "https://fan.api.espn.com/*",
-    "https://tv.youtube.com/*",
-    "https://site.api.espn.com/*",
-    "https://www.primevideo.com/*",
-    "https://www.amazon.com/*"
+  "name": "Sideline Cast",
+  "version": "1.0.0",
+  "minimum_chrome_version": "120",
+  "description": "Follow your ESPN fantasy matchup and dynamically switch channels based on whats happening with your fantasy team",
+  "permissions": [
+    "sidePanel",
+    "cookies",
+    "alarms",
+    "storage"
   ],
-  "background": { "service_worker": "background.js" },
-  "side_panel": { "default_path": "sidepanel.html" },
+  "host_permissions": [
+    "https://espn.com/*",
+    "https://www.espn.com/*",
+    "https://fantasy.espn.com/*",
+    "https://fan.api.espn.com/*",
+    "https://site.api.espn.com/*",
+    "https://lm-api-reads.fantasy.espn.com/*",
+    "https://tv.youtube.com/*",
+    "https://www.primevideo.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
   "icons": {
-    "16": "images/Sideline Live Icon.png",
-    "32": "images/Sideline Live Icon.png",
-    "48": "images/Sideline Live Icon.png",
-    "128": "images/Sideline Live Icon.png"
+    "16": "images/Sideline Cast Icon.png",
+    "32": "images/Sideline Cast Icon.png",
+    "48": "images/Sideline Cast Icon.png",
+    "128": "images/Sideline Cast Icon.png"
   },
   "action": {
-    "default_title": "Open Sideline Live",
+    "default_title": "Open Sideline Cast",
     "default_icon": {
-      "16": "images/Sideline Live Icon.png",
-      "32": "images/Sideline Live Icon.png",
-      "48": "images/Sideline Live Icon.png",
-      "128": "images/Sideline Live Icon.png"
+      "16": "images/Sideline Cast Icon.png",
+      "32": "images/Sideline Cast Icon.png",
+      "48": "images/Sideline Cast Icon.png",
+      "128": "images/Sideline Cast Icon.png"
     }
-  },
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "images/tv-providers/youtubetv.svg",
-        "images/tv-providers/primevideo.svg",
-        "images/tv-providers/directvstream.svg"
-      ],
-      "matches": ["<all_urls>"]
-    }
-  ]
+  }
 }

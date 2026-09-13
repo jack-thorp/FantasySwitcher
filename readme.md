@@ -1,32 +1,43 @@
 <p align="center">
-  <img src="images/Sideline%20Live%20Full%20Logo.png" alt="Sideline Live" />
+  <img src="images/Sideline%20Live%20Icon.png" alt="Sideline Live" />
   <br />
-  <strong>Current Version: 1.1.4</strong>
+  <strong>Current Version: 1.0.0</strong>
 </p>
 
-Sideline Live is a chrome side panel extension to display your live ESPN Fantasy Football matchup while switching back and forth between broadcasts (YoutTubeTV or Prime) w/ a single click. 
+Sideline Live is an independent Chrome side panel extension that keeps your ESPN Fantasy Football matchup visible while helping you switch to supported live-game broadcasts with a click or through optional dynamic switching.
 
-## Features:
-- Connects to your ESPN account w/ a click of a button!
-    - see's if there are any ESPN cookies in Chrome prior to prompting login
-- Displays live matchup scores, active roster, and projected/current/locked in scores for your team
-- Supports either dynamic broadcast switching (like a personal NFL RedZone) or clickable players to change broadcast
-- Stores settings in chrome synced storage
+## Features
+- Uses your existing ESPN sign-in in Chrome to load your active fantasy teams
+- Displays matchup scores, starters, bench players, projections/current scores, game status, possession, and red-zone context
+- Supports click-to-switch and optional dynamic broadcast switching for supported providers, including immediate evaluation when enabled and automatic routing to the only remaining live NFL game
+- Remembers your selected fantasy team and preferences using Chrome storage
+- Includes a feedback/ bug-report shortcut that opens a pre-addressed email draft
+- Uses adaptive live refreshes so game state can update more frequently without repeatedly reloading all fantasy data
 
-## Folder structure:
-    - manifest.json -> tells chrome a/b my extension and permissions
-    - background.js -> background script to control functionality
-    - sidepanel.html -> simple UI to trigger switches, see stats, and control preferences
-    - sidepanel.js -> script for the sidepanel.html
-    - Images/ -> contains images used in sidepanel
+## Privacy
+Sideline Live does not operate a backend and does not send/save your ESPN credentials or fantasy data. The extension reads existing ESPN authentication cookies only when needed to make authenticated requests directly to ESPN. Permissions are limited to the supported ESPN and TV-provider domains rather than requesting broad access to unrelated tab URLs.
 
-## Installation:
-1. In Chrome, go to chrome://extensions/
-2. Toggle Developer Mode (top right) to On
-3. Click Load unpacked -> which we'll select this project folder
-4. Pin the extension so it's easy to click!
+Preferences such as your selected fantasy team, provider selection, and dynamic-switch setting are stored with Chrome storage. Chrome may synchronize sync-storage values through your Google/Chrome account when Chrome Sync is enabled. See [privacy.html](privacy.html) for the full privacy policy.
 
-## Tech Stack:
-- HTML/CSS/JS
-- Uses ESPN Fantasy APIs, Chrome APIs, deep-linking to YoutubeTV and Prime
-- no personal data stored outside of YOUR browser
+## Folder structure
+- `manifest.json` — Chrome extension metadata and permissions
+- `background.js` — ESPN data access, live scoreboard cache, and provider routing
+- `sidepanel.html` — Side panel UI
+- `sidepanel.js` — Side panel behavior and rendering
+- `privacy.html` — Privacy policy
+- `images/` — Sideline Live icon assets
+
+## Installation (development)
+1. In Chrome, open `chrome://extensions/`.
+2. Turn on **Developer mode**.
+3. Choose **Load unpacked** and select this project folder
+4. Pin Sideline Live for quick access
+
+## Tech stack
+- HTML / CSS / JavaScript
+- Chrome Extension Manifest V3 APIs (Chrome 120+)
+- ESPN Fantasy and ESPN scoreboard endpoints
+- Deep-link routing to supported TV providers
+
+## Independent product / third-party marks
+Sideline Live is an independent product and is not affiliated with, sponsored by, or endorsed by ESPN, the National Football League (NFL), YouTube/YouTube TV, Amazon/Prime Video, DIRECTV, or any of their affiliates. All third-party names, logos, trademarks, and service marks are the property of their respective owners and are used only to identify compatible services, teams, or data sources.

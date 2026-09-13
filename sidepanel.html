@@ -1,283 +1,644 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>Sideline Live</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sideline Cast</title>
   <style>
-    /* Base Information */
-    :root { --border:#e6e6e6; --muted:#666; --chip:#f3f4f6; --on-color: #ffe58f;}
-    body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
-    .wrap { display:flex; flex-direction:column; height:100vh; width:100%; background:#fff; }
-    /* .toggle input[type="checkbox"] { width:18px; height:18px; } */
+    :root {
+      color-scheme: light;
+      --navy: #142439;
+      --navy-strong: #0d1a2a;
+      --navy-soft: #eaf0f5;
+      --blue: #356f9f;
+      --blue-strong: #285c88;
+      --blue-soft: #edf5fb;
+      --canvas: #f6f8fa;
+      --surface: #ffffff;
+      --surface-muted: #f1f5f8;
+      --text: #142439;
+      --muted: #667789;
+      --muted-2: #8795a4;
+      --border: #dfe6ec;
+      --border-strong: #ccd7e1;
+      --success: #2f7561;
+      --success-soft: #eaf5f1;
+      --warning: #9b6a22;
+      --warning-soft: #fbf4e6;
+      --danger: #aa4651;
+      --danger-soft: #fbebed;
+      --live: #b34e58;
+      --live-soft: #fff2f3;
+      --field: #b4842d;
+      --field-soft: #fff8e8;
+      --shadow: 0 12px 32px rgba(20, 36, 57, .14);
+      --radius-sm: 8px;
+      --radius: 12px;
+      --radius-lg: 16px;
+      --focus: 0 0 0 3px rgba(53, 111, 159, .22);
+    }
 
-    /*========================================================================================*/
-    /* Top Area */
-    /*========================================================================================*/
-    .topbar { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; }
-    .topbar .title { font-weight:700; font-size:14px; }
-    .icon-btn { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; border:none; background:transparent; border-radius:8px; cursor:pointer; color:#222; }
-    .icon-btn:hover { background:#f2f2f2; }
-    button { cursor:pointer; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:#fff; }
-    button:active { transform: translateY(1px); }
-    
-      /* Modal Popup (bottom of HTML) */
-    .modal.hidden { display:none; }
-    .modal { position:fixed; inset:0; z-index:1000; }
-    .modal-backdrop { position:absolute; inset:0; background:rgba(0,0,0,.25); backdrop-filter:saturate(140%) blur(2px); }
-    .modal-body { padding:16px; color:#444; }
+    * { box-sizing: border-box; }
 
-    /*========================================================================================*/
-    /* Connect to ESPN Area */
-    /*========================================================================================*/
-    .toprow { display:grid; grid-template-columns: 1fr; gap:10px; padding:10px 12px; }
+    html, body { min-height: 100%; }
+
+    body {
+      margin: 0;
+      min-width: 280px;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--canvas);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    button, a, input { font: inherit; }
+    button { color: inherit; }
+    button, .select-toggle, .provider-card { -webkit-tap-highlight-color: transparent; }
+
+    button:focus-visible,
+    a:focus-visible,
+    .select-toggle:focus-visible,
+    .provider-card:focus-visible,
+    .switch input:focus-visible + .slider {
+      outline: none;
+      box-shadow: var(--focus);
+    }
+
+    .wrap {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      min-height: 100vh;
+      background: var(--canvas);
+    }
+
+    /* Top bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 56px;
+      padding: 9px 12px;
+      background: rgba(255, 255, 255, .97);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand { display: flex; align-items: center; min-width: 0; }
+    .brand-logo { width: 34px; height: 34px; display: block; object-fit: contain; }
+
+    .topbar-actions { display: flex; align-items: center; gap: 6px; }
+
+    .auto-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 28px;
+      padding: 0 9px;
+      border: 1px solid #cdddea;
+      border-radius: 999px;
+      background: var(--blue-soft);
+      color: var(--blue-strong);
+      font-size: 11px;
+      font-weight: 650;
+      letter-spacing: .01em;
+    }
+
+    .auto-status[hidden] { display: none; }
+    .auto-status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 3px rgba(53,111,159,.10); }
+
+    .icon-btn {
+      display: inline-grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border: 0;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--navy);
+      cursor: pointer;
+      transition: background-color .14s ease, transform .08s ease;
+    }
+
+    .icon-btn:hover { background: var(--surface-muted); }
+    .icon-btn:active { transform: scale(.96); }
+    .icon-btn svg { width: 18px; height: 18px; display: block; }
+
+    /* ESPN connection / fantasy team */
+    .toprow {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+      padding: 12px 12px 6px;
+    }
+
+    #btnConnect {
+      width: 100%;
+      min-height: 42px;
+      padding: 0 14px;
+      border: 1px solid var(--navy);
+      border-radius: 11px;
+      background: var(--navy);
+      color: #fff;
+      font-weight: 650;
+      cursor: pointer;
+      box-shadow: 0 1px 0 rgba(255,255,255,.12) inset;
+      transition: background-color .14s ease, border-color .14s ease, transform .08s ease;
+    }
+
+    #btnConnect:hover { background: var(--navy-strong); border-color: var(--navy-strong); }
+    #btnConnect:active { transform: translateY(1px); }
+
+    .connect-hint { margin: -1px 2px 1px; color: var(--muted); font-size: 9.5px; line-height: 1.4; text-align: center; }
+
     .select { position: relative; user-select: none; }
+
     .select-toggle {
       width: 100%;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: #fff;
-      padding: 10px 12px;
-      display: flex; align-items: center; gap: 8px;
+      min-height: 42px;
+      padding: 7px 10px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      border: 1px solid var(--border-strong);
+      border-radius: 11px;
+      background: var(--surface);
+      cursor: pointer;
+      transition: border-color .14s ease, box-shadow .14s ease;
     }
-    .select-toggle img { width: 22px; height: 22px; object-fit: contain; }
+
+    .select-toggle::after {
+      content: "";
+      width: 7px;
+      height: 7px;
+      margin-left: auto;
+      border-right: 1.5px solid var(--muted);
+      border-bottom: 1.5px solid var(--muted);
+      transform: rotate(45deg) translateY(-2px);
+    }
+
+    .select.open .select-toggle { border-color: #9db7cd; box-shadow: var(--focus); }
+    .select-toggle img { width: 25px; height: 25px; border-radius: 6px; object-fit: contain; }
+
     .select-menu {
-      position: absolute; top: calc(100% + 6px); left: 0; right: 0;
-      border: 1px solid var(--border); border-radius:10px; background:#fff;
-      box-shadow: 0 8px 24px rgba(0,0,0,.08); max-height: 280px; overflow:auto;
-      z-index: 2; display: none;
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      right: 0;
+      z-index: 50;
+      display: none;
+      max-height: 280px;
+      overflow: auto;
+      padding: 5px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
     }
-    .select.open .select-menu { display:block; }
-    .option { display:flex; align-items:center; gap:10px; padding:8px 10px; cursor:pointer; }
-    .option:hover { background:#f7f7f7; }
-    .option img { width:24px; height:24px; object-fit: contain; }
-    .muted { color: var(--muted); font-size:12px; }
 
-    .name-row { display:flex; align-items:center; gap:.5rem; }
-    .team-logo { width:24px; height:24px; border-radius:4px; object-fit:contain; }
+    .select.open .select-menu { display: block; }
 
-    /*========================================================================================*/
-    /* Matchup Area */
-    /*========================================================================================*/
-    .matchup { margin: 6px 12px 10px; border:1px solid var(--border); border-radius:12px; }
+    .option {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 40px;
+      padding: 7px 8px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .option:hover { background: var(--surface-muted); }
+    .option img { width: 26px; height: 26px; border-radius: 6px; object-fit: contain; }
+
+    .muted { color: var(--muted); font-size: 12px; }
+
+    /* Matchup */
+    .matchup {
+      margin: 8px 12px 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      box-shadow: 0 1px 2px rgba(20,36,57,.03);
+    }
+
     .matchup-header {
-      padding: 6px 10px; font-size: 12px; background:#fafafa; border-bottom:1px solid var(--border);
-      display:flex; align-items:center; justify-content:space-between; color:var(--muted);
-    }
-    .links { display:flex; gap:6px; }
-    .links a { border:1px solid var(--border); border-radius:8px; padding:4px 6px; font-size:12px; text-decoration:none; color:inherit; }
-    .side { padding: 8px 10px; }
-    .score { font-size: 20px; font-weight:700; }
-    .proj { font-size: 11px; color: var(--muted); background: var(--chip); padding: 2px 6px; border-radius: 999px; }
-    .vs   { display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:12px; }
-
-    /*========================================================================================*/
-    /* Team Area */
-    /*========================================================================================*/
-    .section { padding: 6px 12px 10px; }
-    .sec-title { font-size: 13px; font-weight:600; margin: 6px 0; }
-    .player { display:grid; grid-template-columns: 28px 1fr auto; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid #f6f6f6; } /* utilized in JS */
-    .player:last-child { border-bottom:0; } /* utilized in JS */
-    .avatar { width:28px; height:28px; border-radius:50%; background:#f2f2f2; object-fit:cover; } /* utilized in JS */
-    .p-main { display:flex; flex-direction:column; }
-    .p-top  { display:flex; gap:6px; align-items:center; }
-    .chip   { font-size: 11px; color:#333; background:#f0f0f0; border-radius:6px; padding: 0 6px; }
-    .dim    { opacity:.6; }
-    .score-played { color:#000; font-style:normal; }
-    .score-notplayed { color:#888; font-style:italic; }
-    .p-sub { color: var(--muted); font-size: 12px; }
-    /* Total row */
-    .total-row { display:flex; justify-content:space-between; margin-top:6px; padding-top:6px; border-top:1px solid var(--border); font-weight:700; }
-    /* On Field Indicator */
-    .player.on {
-      box-shadow: 2px 0 0 0 var(--on-color), -6px 0 0 0 var(--on-color);
-      border-radius: 0;
-      margin-right: -6px;
-      padding-right: 6px;
-    }
-    /* RedZone Indicator (has presidence over On Field Indicator)*/
-    .player.rz {
-      box-shadow: 2px 0 0 0 #f5c2c7, -6px 0 0 0 #f5c2c7; 
-      border-radius: 0;
-      margin-right: -6px;
-      padding-right: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 34px;
+      padding: 7px 10px 6px 12px;
+      border-bottom: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 10.5px;
+      font-weight: 650;
+      letter-spacing: .07em;
+      text-transform: uppercase;
     }
 
-    /*========================================================================================*/
-    /* YouTubeTV Area for Active Players */
-    /*========================================================================================*/
+    .links { display: flex; align-items: center; gap: 10px; }
+    .links a {
+      color: var(--blue-strong);
+      font-size: 10.5px;
+      font-weight: 650;
+      letter-spacing: 0;
+      text-decoration: none;
+      text-transform: none;
+    }
+    .links a:hover { text-decoration: underline; text-underline-offset: 2px; }
+
+    .vs {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      align-items: center;
+      min-height: 96px;
+      padding: 12px;
+      color: var(--muted);
+    }
+
+    .side { min-width: 0; }
+    .side:last-child { text-align: right; }
+    .side:last-child .name-row { justify-content: flex-end; }
+
+    .name-row { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .team-logo { width: 24px; height: 24px; border-radius: 6px; object-fit: contain; flex: 0 0 auto; }
+    .team-name { overflow: hidden; color: var(--text); font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+    .abbr { margin-top: 2px; color: var(--muted-2); font-size: 9.5px; font-weight: 650; letter-spacing: .05em; }
+    .score { margin-top: 3px; color: var(--text); font-size: 25px; font-weight: 720; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+    .proj { display: inline-flex; margin-top: 6px; padding: 2px 6px; border-radius: 5px; background: var(--surface-muted); color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+    .mid { padding: 0 10px; color: var(--muted-2); font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+
+    /* Roster */
+    .section { padding: 6px 12px 8px; }
+    .sec-title { margin: 4px 0 5px; color: var(--text); font-size: 11px; font-weight: 720; letter-spacing: .07em; text-transform: uppercase; }
+
+    .player {
+      position: relative;
+      display: grid;
+      grid-template-columns: 32px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 9px;
+      min-height: 48px;
+      margin: 0 -4px;
+      padding: 6px 6px;
+      border-bottom: 1px solid #e9eef2;
+      border-radius: 8px;
+      transition: background-color .12s ease;
+    }
+
+    .player:last-child { border-bottom-color: transparent; }
     .player.live { cursor: pointer; }
+    .player.live:hover { background: #eef4f8; }
+    .player.live:active { background: #e7eff5; }
 
-    /*========================================================================================*/
-    /* Status Area */
-    /*========================================================================================*/
-    .msg { padding: 6px 12px; font-size:12px; min-height:18px; }
+    .player.on { background: var(--field-soft); }
+    .player.rz { background: var(--live-soft); }
+    .player.on::before,
+    .player.rz::before {
+      content: "";
+      position: absolute;
+      left: -2px;
+      top: 8px;
+      bottom: 8px;
+      width: 3px;
+      border-radius: 3px;
+    }
+    .player.on::before { background: var(--field); }
+    .player.rz::before { background: var(--live); }
 
-    /*========================================================================================*/
-    /* Settings Area */
-    /*========================================================================================*/
+    .avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--surface-muted); object-fit: cover; }
+    .p-main { display: flex; flex-direction: column; min-width: 0; }
+    .p-top { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--text); font-size: 12px; font-weight: 650; }
+    .p-top > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .chip {
+      flex: 0 0 auto;
+      min-width: 25px;
+      padding: 2px 5px;
+      border-radius: 5px;
+      background: var(--navy-soft);
+      color: #4c6174;
+      font-size: 9px;
+      font-weight: 750;
+      line-height: 1.2;
+      text-align: center;
+    }
+
+    .p-sub { margin-top: 2px; overflow: hidden; color: var(--muted); font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
+    .pts { min-width: 36px; color: var(--text); font-size: 12px; font-weight: 720; text-align: right; font-variant-numeric: tabular-nums; }
+    .score-notplayed { color: var(--muted-2); font-weight: 600; }
+    .score-played { color: var(--text); }
+    .dim { opacity: .67; }
+
+    .total-row {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 5px;
+      padding: 8px 2px 1px;
+      border-top: 1px solid var(--border);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 720;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Inline status */
+    .msg {
+      min-height: 0;
+      margin: 6px 12px 12px;
+      padding: 9px 10px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 10.5px;
+      line-height: 1.4;
+    }
+    .msg:empty { display: none; }
+    .msg.ok { border-color: #cfe4dc; background: var(--success-soft); color: #315f51; }
+    .msg.err { border-color: #efd0d4; background: var(--danger-soft); color: #8c3b45; }
+
+    /* Modal / settings */
+    .modal.hidden { display: none; }
+    .modal { position: fixed; inset: 0; z-index: 1000; }
+    .modal-backdrop { position: absolute; inset: 0; background: rgba(13, 26, 42, .26); }
+
     .modal-panel {
-      position:absolute; right:12px; top:56px;
-      width:min(520px, calc(100% - 24px));
-      background:#fff;
-      border-radius:14px;
-      border:1px solid rgba(0,0,0,.06);
-      box-shadow:0 10px 30px rgba(0,0,0,.18);
-      overflow:hidden;
-      backdrop-filter:saturate(140%) blur(4px);
+      position: absolute;
+      top: 50px;
+      right: 10px;
+      width: min(460px, calc(100% - 20px));
+      overflow: hidden;
+      border: 1px solid rgba(20,36,57,.10);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      box-shadow: var(--shadow);
+      animation: panel-in .14s ease-out;
     }
 
     .modal-hdr {
-      display:flex; align-items:center; justify-content:space-between;
-      padding:12px 14px;
-      background:linear-gradient(180deg,#fff,#fafafa);
-      border-bottom:1px solid #eee;
-      font-weight:700;
-      letter-spacing:.2px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 50px;
+      padding: 8px 10px 8px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
     }
 
-    .setting-card {
-      display: grid;
-      grid-template-columns: 28px 1fr auto;
-      gap: 12px;
-      align-items: center;
-      padding: 14px;
+    .modal-title { color: var(--text); font-size: 13px; font-weight: 720; letter-spacing: -.01em; }
+    .modal-subtitle { margin-top: 1px; color: var(--muted); font-size: 10px; font-weight: 450; }
+    .modal-body { padding: 12px; color: var(--text); }
+
+    .settings-group {
+      overflow: hidden;
       border: 1px solid var(--border);
-      border-radius: 14px;
-      background: #fff;
-      box-shadow: 0 2px 0 #f7f7f7 inset;
+      border-radius: 13px;
+      background: var(--surface);
     }
+
+    .setting-card,
+    .setting-link {
+      display: grid;
+      grid-template-columns: 32px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px;
+      min-height: 62px;
+      padding: 10px 11px;
+      border: 0;
+      border-bottom: 1px solid var(--border);
+      border-radius: 0;
+      background: transparent;
+      color: inherit;
+      text-align: left;
+      text-decoration: none;
+    }
+
+    .setting-card:last-child,
+    .setting-link:last-child { border-bottom: 0; }
+    #providerSettingsCard { cursor: pointer; }
+    #providerSettingsCard:hover, .setting-link:hover { background: #f8fafb; }
 
     .setting-icon {
-      width: 28px; height: 28px; display: grid; place-items: center;
-      border-radius: 8px; background: #f5f7ff; color: #2b5cff; font-weight: 700;
-      box-shadow: inset 0 0 0 1px rgba(43,92,255,.12);
-      font-size: 14px;
+      display: grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: var(--navy-soft);
+      color: var(--navy);
     }
+    .setting-icon svg { width: 17px; height: 17px; display: block; }
 
-    .setting-text .title {
-      font-weight: 650; font-size: 12px; color: #111; margin-bottom: 6px;
-    }
-    .setting-text .desc {
-      font-size: 10px; color: #666; line-height: 1.35;
-    }
-    .setting-text .desc b { color:#111; }
+    .setting-text { min-width: 0; }
+    .setting-text .title { margin: 0 0 3px; color: var(--text); font-size: 11.5px; font-weight: 700; }
+    .setting-text .desc { color: var(--muted); font-size: 9.8px; line-height: 1.35; }
 
-    .modal-body .fine-print{margin-top: 12px; color: #777; font-size: 9.5px;}
+    .btn-small {
+      min-height: 30px;
+      padding: 0 9px;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--blue-strong);
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-small:hover { background: var(--blue-soft); border-color: #bed1e1; }
 
-    /* Pretty switch */
-    /* Switch (used by current markup) */
-    .switch {
-      font-size: 15px;
-      position: relative;
-      display: inline-block;
-      width: 2.8em;
-      height: 1.5em;
+    .setting-chevron { width: 8px; height: 8px; margin-right: 5px; border-top: 1.5px solid var(--muted-2); border-right: 1.5px solid var(--muted-2); transform: rotate(45deg); }
+
+    .settings-note {
+      display: flex;
+      gap: 7px;
+      margin: 10px 2px 0;
+      color: var(--muted);
+      font-size: 9.5px;
+      line-height: 1.45;
     }
-    .switch input {
-      /* keep in DOM for accessibility/JS, but visually hidden */
-      opacity: 0; width: 0; height: 0;
-    }
+    .settings-note svg { flex: 0 0 auto; width: 13px; height: 13px; margin-top: 1px; color: var(--muted-2); }
+
+    .legal-copy { margin: 10px 2px 0; color: var(--muted-2); font-size: 8.5px; line-height: 1.45; }
+    .legal-copy a { color: var(--muted); text-underline-offset: 2px; }
+
+    /* Toggle */
+    .switch { position: relative; display: inline-block; width: 38px; height: 22px; }
+    .switch input { position: absolute; width: 1px; height: 1px; opacity: 0; }
     .slider {
       position: absolute;
-      cursor: pointer;
       inset: 0;
-      background: #9fccfa;
-      border-radius: 50px;
-      transition: all .4s cubic-bezier(.175,.885,.32,1.275);
-      box-shadow: inset 0 2px 6px rgba(0,0,0,.08);
+      border: 1px solid #b7c4cf;
+      border-radius: 999px;
+      background: #cbd4dc;
+      cursor: pointer;
+      transition: background-color .16s ease, border-color .16s ease;
     }
     .slider::before {
       content: "";
       position: absolute;
-      height: 1.5em; width: 1.5em;
-      left: 0; top: 0;
-      background: #fff;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
       border-radius: 50%;
-      box-shadow: 0 6px 12px rgba(0,0,0,.25);
-      transition: all .4s cubic-bezier(.175,.885,.32,1.275);
+      background: #fff;
+      box-shadow: 0 1px 3px rgba(20,36,57,.22);
+      transition: transform .16s ease;
     }
-    .switch input:checked + .slider { background: #0974f1;}
-    .switch input:focus + .slider { box-shadow: 0 0 0 3px rgba(9,116,241,.2);}
-    .switch input:checked + .slider::before { transform: translateX(1.3em);}
+    .switch input:checked + .slider { border-color: var(--blue); background: var(--blue); }
+    .switch input:checked + .slider::before { transform: translateX(16px); }
+
+    /* Provider picker */
+    #configModal { z-index: 2000; }
+    #dynModal { z-index: 2100; }
+    #providerModal { z-index: 2200; }
+
+    .provider-panel { top: 62px; }
+    .provider-grid { display: grid; gap: 8px; }
+
+    .provider-card {
+      position: relative;
+      display: grid;
+      grid-template-columns: 34px minmax(0, 1fr) 24px;
+      align-items: center;
+      gap: 10px;
+      min-height: 58px;
+      padding: 9px 10px;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      background: var(--surface);
+      cursor: pointer;
+      text-align: left;
+      transition: border-color .14s ease, background-color .14s ease;
+    }
+
+    .provider-card:hover { background: #f8fafb; border-color: var(--border-strong); }
+    .provider-card.active { border-color: #9db9cf; background: var(--blue-soft); }
+    .provider-card.disabled { cursor: not-allowed; opacity: .58; }
+
+    .provider-symbol {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: var(--surface-muted);
+      color: var(--navy);
+    }
+    .provider-symbol svg { width: 18px; height: 18px; }
+    .provider-name { color: var(--text); font-size: 11.5px; font-weight: 700; }
+    .provider-desc { margin-top: 2px; color: var(--muted); font-size: 9.5px; line-height: 1.3; }
+
+    .provider-check {
+      display: grid;
+      place-items: center;
+      width: 20px;
+      height: 20px;
+      border: 1px solid var(--border-strong);
+      border-radius: 50%;
+      color: transparent;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .provider-card.active .provider-check { border-color: var(--blue); background: var(--blue); color: #fff; }
+    .provider-card.disabled .provider-check { display: none; }
+    .provider-banner { color: var(--warning); font-size: 9px; font-weight: 700; }
+
+    /* Dynamic switch */
+    #dynModal .modal-panel { top: 64px; }
+    .dynamic-body { padding: 14px; }
+    .dynamic-preview { display: grid; grid-template-columns: 48px minmax(0,1fr); align-items: center; gap: 12px; }
+
+    .countdown-ring {
+      display: grid;
+      place-items: center;
+      width: 48px;
+      height: 48px;
+      border: 2px solid #bdd0df;
+      border-radius: 50%;
+      background: var(--blue-soft);
+      color: var(--navy);
+      font-size: 19px;
+      font-weight: 760;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .dynamic-kicker { color: var(--blue-strong); font-size: 8.5px; font-weight: 800; letter-spacing: .11em; text-transform: uppercase; }
+    .dynamic-destination { margin-top: 3px; color: var(--text); font-size: 13px; font-weight: 720; line-height: 1.28; }
+    .dynamic-destination strong { font-weight: 760; }
+    .dynamic-meta { margin-top: 4px; color: var(--muted); font-size: 10px; line-height: 1.4; }
+    .dynamic-meta + .dynamic-meta { margin-top: 1px; }
+
+    .dynamic-actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 14px; }
+    .primary-btn, .secondary-btn {
+      min-height: 38px;
+      padding: 0 12px;
+      border-radius: 9px;
+      font-size: 10.5px;
+      font-weight: 720;
+      cursor: pointer;
+      transition: background-color .14s ease, border-color .14s ease, transform .08s ease;
+    }
+    .primary-btn { border: 1px solid var(--navy); background: var(--navy); color: #fff; }
+    .primary-btn:hover { background: var(--navy-strong); border-color: var(--navy-strong); }
+    .secondary-btn { border: 1px solid var(--border-strong); background: var(--surface); color: var(--muted); }
+    .secondary-btn:hover { background: var(--surface-muted); color: var(--text); }
+    .primary-btn:active, .secondary-btn:active { transform: translateY(1px); }
+
+    @keyframes panel-in {
+      from { opacity: 0; transform: translateY(-4px) scale(.99); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
 
     @media (prefers-reduced-motion: reduce) {
-      .slider, .slider::before { transition: none; }
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .001ms !important; animation-duration: .001ms !important; }
     }
-
-    #configModal {z-index: 2000;}
-    #dynModal {z-index: 2100;}
-    #providerModal {z-index:2200;}
-
-    /* TV Prodier Modal */
-    .provider-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
-    .provider-card { border:2px solid transparent; border-radius:12px; padding:14px; background:var(--surface-2,#f6f7fb); cursor:pointer; transition:.15s border-color,.15s box-shadow,.05s transform; text-align:center; }
-    .provider-card:hover { transform:translateY(-1px); box-shadow:0 4px 14px rgba(0,0,0,.08); }
-    .provider-card.active { border-color:var(--accent,#4f46e5); box-shadow:0 0 0 4px rgba(79,70,229,.12); background:#fff; }
-    .provider-card.disabled {
-      cursor:not-allowed;
-      pointer-events:none;
-      opacity:.6;
-      position:relative;
-    }
-    @media (max-width:520px){ .provider-grid { grid-template-columns:1fr; } }
-    .btn.small { padding:6px 10px; border-radius:10px; }
-
-    /* provider logo */
-    .provider-logo {
-      width: 120px;
-      max-width: 100%;
-      height: auto;
-      display: block;
-      filter: grayscale(1) saturate(0);
-      opacity: .75;
-      transition: filter .15s ease, opacity .15s ease;
-      margin: 6px auto 2px;
-    }
-    .provider-card.active .provider-logo {
-      filter: none;
-      opacity: 1;
-    }
-    .provider-banner {
-      display:inline-block;
-      margin-top:8px;
-      padding:2px 10px;
-      font-size:11px;
-      font-weight:600;
-      color:#b45309;
-      background:#fef3c7;
-      border-radius:999px;
-    }
-
   </style>
 </head>
 <body>
   <div class="wrap">
-    <!-- Top Row -->
     <div class="topbar">
-      <div class="title">Sideline Live</div>
-      <button id="btnSettings" class="icon-btn" aria-label="Open settings" title="Settings">
-        <img src="https://marketplace.canva.com/kkFtU/MAEgSdkkFtU/1/tl/canva-gear-outline-icon-MAEgSdkkFtU.png"
-             alt="Settings" width="15" height="15" style="object-fit:contain;" />
-      </button>
-    </div>
-    <!-- Team Selection -->
-    <div class="toprow">
-      <button id="btnConnect" type="button">Connect to ESPN</button>
-      <div class="select" id="teamSelect" style="display:none;">
-        <div class="select-toggle" id="teamToggle">
-          <img id="teamLogo" alt="" src="" style="display:none;">
-          <span id="teamLabel" class="muted">Choose Team</span>
+      <div class="brand" aria-label="Sideline Cast">
+        <img src="images/Sideline Cast Icon.png" alt="Sideline Cast" class="brand-logo" />
+      </div>
+      <div class="topbar-actions">
+        <div id="dynamicStatus" class="auto-status" hidden title="Dynamic switching is on">
+          <span class="auto-status-dot" aria-hidden="true"></span>
+          <span>Auto switch</span>
         </div>
-        <div class="select-menu" id="teamMenu"></div>
+        <button id="btnSettings" class="icon-btn" aria-label="Open settings" title="Settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.8 1.8 0 0 0 .36 1.98l.05.05-2.12 2.12-.05-.05a1.8 1.8 0 0 0-1.98-.36 1.8 1.8 0 0 0-1.09 1.65V20.5h-3v-.11a1.8 1.8 0 0 0-1.09-1.65 1.8 1.8 0 0 0-1.98.36l-.05.05-2.12-2.12.05-.05A1.8 1.8 0 0 0 6.6 15a1.8 1.8 0 0 0-1.65-1.09H4.5v-3h.45A1.8 1.8 0 0 0 6.6 9.82a1.8 1.8 0 0 0-.36-1.98l-.05-.05 2.12-2.12.05.05a1.8 1.8 0 0 0 1.98.36A1.8 1.8 0 0 0 11.43 4.4V4.3h3v.1a1.8 1.8 0 0 0 1.09 1.65 1.8 1.8 0 0 0 1.98-.36l.05-.05 2.12 2.12-.05.05a1.8 1.8 0 0 0-.36 1.98 1.8 1.8 0 0 0 1.65 1.09h.59v3h-.59A1.8 1.8 0 0 0 19.4 15z"></path>
+          </svg>
+        </button>
       </div>
     </div>
-    <!-- Matchup -->
+
+    <div class="toprow">
+      <button id="btnConnect" type="button">Connect to ESPN</button>
+      <div id="connectHint" class="connect-hint">Your existing ESPN sign-in stays in the browser.</div>
+      <div class="select" id="teamSelect" style="display:none;">
+        <div class="select-toggle" id="teamToggle" role="button" tabindex="0" aria-haspopup="listbox" aria-expanded="false">
+          <img id="teamLogo" alt="" src="" style="display:none;" />
+          <span id="teamLabel" class="muted">Choose team</span>
+        </div>
+        <div class="select-menu" id="teamMenu" role="listbox"></div>
+      </div>
+    </div>
+
     <div class="matchup" id="matchupCard" style="display:none;">
       <div class="matchup-header">
         <span id="matchupTitle">Matchup</span>
         <div class="links">
           <a id="linkLeague" target="_blank" rel="noreferrer">League</a>
-          <a id="linkTeam"   target="_blank" rel="noreferrer">Team</a>
+          <a id="linkTeam" target="_blank" rel="noreferrer">Team</a>
         </div>
       </div>
       <div class="vs">
@@ -288,7 +649,7 @@
           </div>
           <div class="abbr" id="meAbbrev"></div>
           <div class="score" id="meScore">0.0</div>
-          <div class="proj"  id="meProj"  style="display:none"></div>
+          <div class="proj" id="meProj" style="display:none"></div>
         </div>
         <div class="mid">vs</div>
         <div class="side">
@@ -298,11 +659,11 @@
           </div>
           <div class="abbr" id="oppAbbrev"></div>
           <div class="score" id="oppScore">0.0</div>
-          <div class="proj"  id="oppProj"  style="display:none"></div>
+          <div class="proj" id="oppProj" style="display:none"></div>
         </div>
       </div>
     </div>
-    <!-- Starter Area -->
+
     <div class="section">
       <div class="sec-title">Starters</div>
       <div id="starters"></div>
@@ -311,104 +672,147 @@
         <span id="startersTotalValue">0.0</span>
       </div>
     </div>
-    <!-- Bench Area -->
+
     <div class="section">
       <div class="sec-title dim">Bench</div>
       <div id="bench" class="dim"></div>
     </div>
-    <!-- Status Area -->
-    <div class="msg" id="msg"></div>
+
+    <div class="msg" id="msg" role="status" aria-live="polite"></div>
   </div>
-<!--========================================================================================-->
-<!-- Settings Modal -->
+
+  <!-- Settings -->
   <div id="configModal" class="modal hidden" aria-hidden="true">
     <div class="modal-backdrop" id="configBackdrop"></div>
     <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="configTitle">
       <div class="modal-hdr">
-        <div id="configTitle">Settings</div>
-        <button id="btnCloseConfig" class="icon-btn" aria-label="Close">
-          <span aria-hidden="true">✕</span>
+        <div>
+          <div id="configTitle" class="modal-title">Settings</div>
+          <div class="modal-subtitle">Control where Sideline Cast takes you.</div>
+        </div>
+        <button id="btnCloseConfig" class="icon-btn" aria-label="Close settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
         </button>
       </div>
       <div class="modal-body">
-        <!-- Connect to TV Providers -->
-        <div class="setting-card" id="providerSettingsCard">
-          <div class="setting-icon large">📺</div>
-          <div class="setting-text">
-            <div class="title">Connect TV Providers</div>
-            <div class="desc">Pick which providers we can switch you to live games!</div>
-          </div>
-          <button id="openProviderModalBtn" class="btn small">Select</button>
-        </div>
-        <!-- Dynamic Switch Setting -->
-        <div class="setting-card">
-          <div class="setting-icon large">⚡</div>
-          <div class="setting-text">
-            <div class="title">Dynamically Switch Broadcast</div>
-            <div class="desc">When On: auto-switches to the best broadcast every refresh.</div>
-          </div>
-          <label class="switch" aria-label="Toggle Dynamic Switching">
-            <input type="checkbox" id="toggleDynamic" />
-            <span class="slider"></span>
-          </label>
-        </div>
-        <div class="fine-print">
-          Tip: clicking a live player will switch immediately and turn this off.
-        </div>
-      </div> <!-- /modal-body -->
-    </div> <!-- /modal-panel -->
-  </div>
-<!--========================================================================================-->
-<!-- Provider Picker Modal -->
-  <div id="providerModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="providerModalTitle">
-    <div class="modal-panel provider-panel">
-      <div class="modal-hdr">
-        <div id="providerModalTitle">Select Providers</div>
-        <button id="providerModalClose" class="icon-btn" aria-label="Close">✕</button>
-      </div>
-
-      <div class="modal-body provider-body">
-        <div id="providerGrid" class="provider-grid">
-          
-          <div class="provider-card" data-provider="youtubetv" data-url="https://tv.youtube.com/">
-            <img class="provider-logo" src="images/tv-providers/youtubetv.svg" alt="YouTube TV" />
+        <div class="settings-group">
+          <div class="setting-card" id="providerSettingsCard">
+            <div class="setting-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"></rect><path d="M8 3l4 3 4-3"></path></svg>
+            </div>
+            <div class="setting-text">
+              <div class="title">TV providers</div>
+              <div class="desc">Choose where Sideline Cast can open live games.</div>
+            </div>
+            <button id="openProviderModalBtn" class="btn-small" type="button">Manage</button>
           </div>
 
-          <div class="provider-card" data-provider="primevideo" data-url="https://www.amazon.com/gp/video/storefront">
-            <img class="provider-logo" src="images/tv-providers/primevideo.svg" alt="Prime Video" />
+          <div class="setting-card">
+            <div class="setting-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L5 13h6l-1 9 8-12h-6l1-8z"></path></svg>
+            </div>
+            <div class="setting-text">
+              <div class="title">Dynamic switching</div>
+              <div class="desc" id="dynamicSettingDesc">Follow the most relevant live broadcast automatically.</div>
+            </div>
+            <label class="switch" aria-label="Toggle dynamic switching">
+              <input type="checkbox" id="toggleDynamic" />
+              <span class="slider"></span>
+            </label>
           </div>
 
-          <div class="provider-card disabled" data-provider="directvstream" aria-disabled="true">
-            <img class="provider-logo" src="images/tv-providers/directtvstream.svg" alt="DIRECTV STREAM" />
-            <div class="provider-banner">To Come Soon!</div>
-          </div>
-          
+          <a id="feedbackLink" class="setting-link" href="mailto:support@sidelinecast.com?subject=Sideline%20Cast%20Feedback" aria-label="Send Sideline Cast feedback or a bug report">
+            <div class="setting-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"></path><path d="M8 9h8M8 13h5"></path></svg>
+            </div>
+            <div class="setting-text">
+              <div class="title">Feedback &amp; bug reports</div>
+              <div class="desc">Open your email app with a pre-addressed note.</div>
+            </div>
+            <span class="setting-chevron" aria-hidden="true"></span>
+          </a>
+        </div>
+
+        <div class="settings-note">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg>
+          <span>Clicking a live player switches immediately and pauses dynamic switching until you turn it back on.</span>
+        </div>
+
+        <div class="legal-copy">
+          <a href="privacy.html" target="_blank" rel="noreferrer">Privacy</a> · Sideline Cast is independent and is not affiliated with or endorsed by ESPN, the NFL, YouTube TV, Amazon/Prime Video, DIRECTV, or their affiliates.
         </div>
       </div>
     </div>
   </div>
-<!--========================================================================================-->
-<!-- Dynamic Switch Countdown Modal -->
+
+  <!-- Provider picker -->
+  <div id="providerModal" class="modal hidden" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="providerModalTitle">
+    <div class="modal-backdrop"></div>
+    <div class="modal-panel provider-panel">
+      <div class="modal-hdr">
+        <div>
+          <div id="providerModalTitle" class="modal-title">TV providers</div>
+          <div class="modal-subtitle">Select the services Sideline Cast may open.</div>
+        </div>
+        <button id="providerModalClose" class="icon-btn" aria-label="Close provider settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div id="providerGrid" class="provider-grid">
+          <div class="provider-card" data-provider="youtubetv" data-url="https://tv.youtube.com/" role="button" tabindex="0">
+            <div class="provider-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="3"></rect><path d="M10 10l5 2.5-5 2.5z" fill="currentColor" stroke="none"></path></svg></div>
+            <div><div class="provider-name">YouTube TV</div><div class="provider-desc">Live network and cable broadcasts.</div></div>
+            <div class="provider-check" aria-hidden="true">✓</div>
+          </div>
+
+          <div class="provider-card" data-provider="primevideo" data-url="https://www.primevideo.com/" role="button" tabindex="0">
+            <div class="provider-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"></path><path d="M10 9l5 3-5 3z"></path></svg></div>
+            <div><div class="provider-name">Prime Video</div><div class="provider-desc">Supported Prime Video NFL broadcasts.</div></div>
+            <div class="provider-check" aria-hidden="true">✓</div>
+          </div>
+
+          <div class="provider-card disabled" data-provider="directvstream" aria-disabled="true" tabindex="-1">
+            <div class="provider-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17h16M7 17l-1 3M17 17l1 3M5 4h14a2 2 0 0 1 2 2v8H3V6a2 2 0 0 1 2-2z"></path></svg></div>
+            <div><div class="provider-name">DIRECTV Stream</div><div class="provider-desc"><span class="provider-banner">Coming soon</span></div></div>
+            <div class="provider-check" aria-hidden="true"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dynamic switch countdown -->
   <div id="dynModal" class="modal hidden" aria-hidden="true">
     <div class="modal-backdrop" id="dynBackdrop"></div>
     <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="dynTitle">
       <div class="modal-hdr">
-        <div id="dynTitle">Switching Broadcast…</div>
-        <button id="btnCloseDyn" class="icon-btn" aria-label="Close"><span aria-hidden="true">✕</span></button>
-      </div>
-      <div class="modal-body">
-        <div style="font-size:14px;margin-bottom:8px;">
-          Channel will change to <strong id="dynBroadcast">—</strong> in <strong id="dynCountdown">5</strong> seconds…
+        <div>
+          <div id="dynTitle" class="modal-title">Auto switch ready</div>
+          <div class="modal-subtitle">Sideline Cast found the best live broadcast.</div>
         </div>
-        <div class="muted" id="dynGameLine" style="margin-bottom:6px;">—</div>
-        <div class="muted" id="dynClockLine">—</div>
-        <div style="margin-top:12px;display:flex;gap:8px;">
-          <button id="btnDynSwitchNow">Switch now</button>
-          <button id="btnDynCancel">Cancel</button>
+        <button id="btnCloseDyn" class="icon-btn" aria-label="Skip this switch" title="Skip this switch">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+        </button>
+      </div>
+      <div class="dynamic-body">
+        <div class="dynamic-preview">
+          <div class="countdown-ring"><strong id="dynCountdown" aria-live="off">5</strong></div>
+          <div>
+            <div class="dynamic-kicker" id="dynReason">Auto switch</div>
+            <div class="dynamic-destination">Opening <strong id="dynBroadcast">—</strong></div>
+            <div class="dynamic-meta" id="dynGameLine">—</div>
+            <div class="dynamic-meta" id="dynClockLine">—</div>
+          </div>
+        </div>
+        <div class="dynamic-actions">
+          <button id="btnDynSwitchNow" class="primary-btn" type="button">Switch now</button>
+          <button id="btnDynCancel" class="secondary-btn" type="button">Turn off auto-switch</button>
         </div>
       </div>
     </div>
   </div>
+
   <script src="sidepanel.js"></script>
 </body>
 </html>

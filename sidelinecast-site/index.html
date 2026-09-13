@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sideline Cast — Launching Soon</title>
+  <meta name="description" content="Sideline Cast is launching soon. Your fantasy matchup. The right game at the right time." />
+  <style>
+    :root {
+      --navy: #142439;
+      --navy-2: #1f3550;
+      --slate: #5f6f82;
+      --muted: #8b97a6;
+      --surface: rgba(255, 255, 255, 0.80);
+      --background: #f4f7fa;
+      --accent: #2f69a1;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      min-height: 100%;
+    }
+
+    body {
+      min-height: 100vh;
+      font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--navy);
+      background:
+        radial-gradient(circle at 50% 34%, rgba(47, 105, 161, 0.08), transparent 28rem),
+        radial-gradient(circle at 50% 20%, rgba(20, 36, 57, 0.04), transparent 42rem),
+        var(--background);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    .page {
+      position: relative;
+      min-height: 100vh;
+      overflow: hidden;
+      display: grid;
+      grid-template-rows: 1fr auto;
+    }
+
+    .page::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(20, 36, 57, 0.022) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(20, 36, 57, 0.022) 1px, transparent 1px);
+      background-size: 44px 44px;
+      mask-image: radial-gradient(circle at center, #000 0%, transparent 70%);
+      -webkit-mask-image: radial-gradient(circle at center, #000 0%, transparent 70%);
+      opacity: 0.55;
+    }
+
+    main {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 52px 24px 36px;
+    }
+
+    .hero {
+      width: min(100%, 820px);
+      text-align: center;
+      transform: translateY(-1vh);
+    }
+
+    .brand-mark {
+      position: relative;
+      display: flex;
+      width: 100%;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 18px;
+    }
+
+    .brand-mark::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 340px;
+      height: 340px;
+      border-radius: 50%;
+      background: rgba(47, 105, 161, 0.07);
+      filter: blur(34px);
+      transform: translate(-50%, -50%);
+      z-index: -1;
+    }
+
+    .logo {
+      display: block;
+      width: min(88vw, 470px);
+      height: auto;
+      margin: 0 auto;
+      object-fit: contain;
+      filter: drop-shadow(0 16px 28px rgba(20, 36, 57, 0.08));
+    }
+
+    .status {
+      display: flex;
+      width: max-content;
+      max-width: 100%;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      margin: 0 auto 34px;
+      padding: 9px 14px;
+      border: 1px solid rgba(20, 36, 57, 0.10);
+      border-radius: 999px;
+      background: var(--surface);
+      box-shadow:
+        0 8px 28px rgba(20, 36, 57, 0.05),
+        inset 0 1px 0 rgba(255, 255, 255, 0.85);
+      color: var(--navy-2);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      flex: 0 0 auto;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 5px rgba(47, 105, 161, 0.10);
+      animation: pulse 2.4s ease-in-out infinite;
+    }
+
+    h1 {
+      margin: 0;
+      color: var(--navy);
+      font-size: clamp(2rem, 5vw, 3.2rem);
+      font-weight: 700;
+      line-height: 1.05;
+      letter-spacing: -0.045em;
+    }
+
+    .tagline {
+      max-width: 520px;
+      margin: 18px auto 0;
+      color: var(--slate);
+      font-size: clamp(1rem, 2vw, 1.12rem);
+      font-weight: 450;
+      line-height: 1.65;
+      letter-spacing: -0.01em;
+    }
+
+    .accent-line {
+      width: 54px;
+      height: 2px;
+      margin: 30px auto 0;
+      border: 0;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--navy), var(--accent));
+      opacity: 0.32;
+    }
+
+    footer {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 16px;
+      padding: 22px 24px 30px;
+      color: var(--muted);
+      font-size: 0.80rem;
+    }
+
+    footer a {
+      color: var(--slate);
+      text-decoration: none;
+      transition: color 150ms ease;
+    }
+
+    footer a:hover { color: var(--navy); }
+
+    footer a:focus-visible {
+      outline: 2px solid var(--navy);
+      outline-offset: 4px;
+      border-radius: 3px;
+    }
+
+    .separator {
+      opacity: 0.45;
+      user-select: none;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(0.82); opacity: 0.72; }
+    }
+
+    @media (max-width: 520px) {
+      main { padding: 42px 20px 28px; }
+      .hero { transform: none; }
+
+      .brand-mark::after {
+        width: 260px;
+        height: 260px;
+      }
+
+      .logo {
+        width: min(90vw, 365px);
+      }
+
+      .status {
+        margin-bottom: 28px;
+      }
+
+      h1 {
+        font-size: clamp(2rem, 11vw, 2.65rem);
+      }
+
+      .tagline {
+        max-width: 330px;
+        font-size: 0.98rem;
+      }
+
+      footer { padding-bottom: 24px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <main>
+      <section class="hero" aria-labelledby="page-title">
+        <div class="brand-mark">
+          <img
+            class="logo"
+            src="images/Sideline Cast Full Logo.png"
+            alt="Sideline Cast"
+          />
+        </div>
+
+        <div class="status" aria-label="Sideline Cast is launching soon">
+          <span class="status-dot" aria-hidden="true"></span>
+          Launching Soon
+        </div>
+
+        <h1 id="page-title">Game day, built around you.</h1>
+
+        <p class="tagline">
+          Your fantasy matchup. The right game at the right time.
+        </p>
+
+        <hr class="accent-line" aria-hidden="true" />
+      </section>
+    </main>
+
+    <footer>
+      <a href="privacy.html">Privacy</a>
+      <span class="separator" aria-hidden="true">•</span>
+      <a href="mailto:support@sidelinecast.com?subject=Sideline%20Cast%20Support">Support</a>
+    </footer>
+  </div>
+</body>
+</html>
