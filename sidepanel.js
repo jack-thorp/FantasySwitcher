@@ -393,6 +393,12 @@ async function selectFantasyTeam(team, { persist = true, announce = true } = {})
 
   await Promise.all([loadMatchup(), loadRoster()]);
   lastFullDataRefreshAt = Date.now();
+
+  // If Dynamic Switching was already enabled from a previous session, evaluate as soon as the fantasy data is ready
+  if (dynamicEnabled) {
+    void evaluateDynamicSwitch();
+  }
+
   scheduleAdaptivePoll();
 }
 
@@ -704,6 +710,10 @@ function applyScoreboardSnapshot(snapshot) {
     const sub = el.querySelector(".p-sub");
     if (sub) sub.textContent = [p.pro, p.game].filter(Boolean).join(" • ");
   }
+  // Re-evaluate Dynamic Switching whenever live game state changes
+  if (dynamicEnabled && LAST_ROSTER) {
+    void evaluateDynamicSwitch();
+  }
 }
 
 // fetches roster
@@ -801,8 +811,16 @@ port.onMessage.addListener((msg) => {
 // updates dynamic viewing toggle
 chrome.storage.sync.get({ FS_dynamicSwitch: false }, ({ FS_dynamicSwitch }) => {
   dynamicEnabled = !!FS_dynamicSwitch;
-  if (els.toggleDynamic) els.toggleDynamic.checked = dynamicEnabled;
+
+  if (els.toggleDynamic) {
+    els.toggleDynamic.checked = dynamicEnabled;
+  }
+
   updateDynamicStatusUI();
+
+  if (dynamicEnabled && LAST_ROSTER) {
+    void evaluateDynamicSwitch();
+  }
 });
 configureFeedbackLink();
 
@@ -846,7 +864,7 @@ function pickBestPlayer(roster){
 }
 
 async function evaluateDynamicSwitch() {
-  if (!dynamicEnabled) return;
+  if (!dynamicEnabled || !LAST_ROSTER) return;
 
   const best = pickBestPlayer(LAST_ROSTER);
 
