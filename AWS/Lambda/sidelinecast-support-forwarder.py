@@ -21,7 +21,7 @@ BUCKET_NAME = os.environ.get(
 
 FORWARD_TO = os.environ.get(
     "FORWARD_TO",
-    "jack.thorp4@gmail.com"
+    "TEST_EMAIL"
 )
 
 FORWARD_FROM = os.environ.get(
